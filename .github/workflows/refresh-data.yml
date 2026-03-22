@@ -1,0 +1,44 @@
+name: Refresh TTS Data
+
+on:
+  schedule:
+    - cron: '0 6 * * *'   # 6 AM UTC daily (adjust to your team's timezone)
+  workflow_dispatch:        # Allow manual trigger from GitHub UI
+
+permissions:
+  id-token: write   # Required for OIDC authentication to Azure
+  contents: write   # Required to commit data.json back to the repo
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Login to Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install azure-kusto-data azure-identity
+
+      - name: Fetch Kusto data
+        run: python fetch_data.py --days 7 --output data.json
+
+      - name: Commit and push data.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          git diff --staged --quiet && echo "No changes to data.json" || \
+            git commit -m "chore: refresh data.json [skip ci]" && git push
