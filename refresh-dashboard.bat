@@ -1,0 +1,30 @@
+@echo off
+setlocal
+
+set PROJECT_DIR=C:\Users\rahulkarkara\Projects\TTS dashboard
+set LOG_FILE=%PROJECT_DIR%\refresh.log
+
+echo [%date% %time%] Starting TTS Dashboard refresh >> "%LOG_FILE%"
+
+cd /d "%PROJECT_DIR%"
+
+:: Refresh data from Kusto
+python fetch_data.py --days 7 --output data.json >> "%LOG_FILE%" 2>&1
+if %errorlevel% neq 0 (
+    echo [%date% %time%] ERROR: fetch_data.py failed >> "%LOG_FILE%"
+    exit /b 1
+)
+
+:: Commit and push to GitHub
+git add data.json >> "%LOG_FILE%" 2>&1
+git diff --staged --quiet
+if %errorlevel% neq 0 (
+    git commit -m "chore: daily data refresh" >> "%LOG_FILE%" 2>&1
+    git push m365core main >> "%LOG_FILE%" 2>&1
+    echo [%date% %time%] SUCCESS: data.json pushed to GitHub >> "%LOG_FILE%"
+) else (
+    echo [%date% %time%] No changes in data.json, skipping push >> "%LOG_FILE%"
+)
+
+echo [%date% %time%] Done >> "%LOG_FILE%"
+endlocal
