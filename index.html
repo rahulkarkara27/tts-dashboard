@@ -1155,7 +1155,7 @@ const AAD_AUTHORITY  = 'https://login.microsoftonline.com/72f988bf-86f1-41af-91a
 const KUSTO_SCOPES   = [`${KUSTO_CLUSTER}/.default`];
 // Set to 'http://localhost:5000' when running proxy.py locally; set to '' to use MSAL auth.
 const PROXY_URL       = '';  // Set to 'http://localhost:5000' when running proxy.py locally
-const STATIC_JSON_URL = './data.json';  // Pre-fetched data for GitHub Pages; set to '' for live mode
+const STATIC_JSON_BASE = './';  // Base path for pre-fetched JSON files; set to '' to disable static mode
 
 /* ── MSAL AUTH ── */
 let msalInstance   = null;
@@ -1383,15 +1383,18 @@ function timespanToHours(ts) {
 
 /* ── DATA LOADING ── */
 async function loadData() {
-  if (!STATIC_JSON_URL && !PROXY_URL && !currentAccount) return;
+  if (!STATIC_JSON_BASE && !PROXY_URL && !currentAccount) return;
   showLoading(true);
   hideError();
   try {
     const { startTime, endTime } = getDateRange();
     let rows;
-    if (STATIC_JSON_URL) {
-      const resp = await fetch(STATIC_JSON_URL + '?_=' + Date.now());
-      if (!resp.ok) throw new Error(`Failed to load data.json (${resp.status})`);
+    if (STATIC_JSON_BASE) {
+      const win = document.getElementById('timeWindow').value;
+      const fileMap = { '1d': 'data-7d.json', '7d': 'data-7d.json', '30d': 'data-30d.json', '90d': 'data-90d.json' };
+      const url = STATIC_JSON_BASE + (fileMap[win] || 'data-7d.json') + '?_=' + Date.now();
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`Failed to load ${url} (${resp.status})`);
       const payload = await resp.json();
       rows = Array.isArray(payload) ? payload : payload.rows;
       if (!Array.isArray(payload) && payload.generated_at) {
@@ -1450,7 +1453,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initCheckboxes();
   initCharts();
   // Tenant + crawl filters are built after data loads (rebuildDynamicFilters)
-  if (STATIC_JSON_URL) {
+  if (STATIC_JSON_BASE) {
     document.getElementById('userDisplay').textContent = 'Loading data...';
     document.getElementById('userDisplay').style.display = '';
     loadData();
