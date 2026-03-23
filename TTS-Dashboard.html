@@ -994,10 +994,10 @@ function renderConnTable(data) {
 
   data.forEach(c => {
     const seqBadge = c.seq ? '<span class="badge badge-seq">SEQ</span>' : '';
-    const ttcCells  = c.ttc ? P.map(p => `<td class="${cellCls(c.ttc[p], BUDGET.ttc)}">${fh(c.ttc[p])}</td>`).join('') : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
-    const tticCells = P.map(p => `<td class="${cellCls(c.ttic[p], BUDGET.ttiContent)}">${fh(c.ttic[p])}</td>`).join('');
-    const ttiiCells = P.map(p => `<td class="${cellCls(c.ttii[p], BUDGET.ttiIdentity)}">${fh(c.ttii[p])}</td>`).join('');
-    const dpsCells  = P.map(p => `<td>${fd(c.dps[p])}</td>`).join('');
+    const ttcCells  = c.ttc  ? P.map(p => `<td class="${cellCls(c.ttc[p],  BUDGET.ttc)}">${fh(c.ttc[p])}</td>`).join('')  : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
+    const tticCells = c.ttic ? P.map(p => `<td class="${cellCls(c.ttic[p], BUDGET.ttiContent)}">${fh(c.ttic[p])}</td>`).join('') : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
+    const ttiiCells = c.ttii ? P.map(p => `<td class="${cellCls(c.ttii[p], BUDGET.ttiIdentity)}">${fh(c.ttii[p])}</td>`).join('') : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
+    const dpsCells  = c.dps  ? P.map(p => `<td>${fd(c.dps[p])}</td>`).join('')  : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
     h += `<tr class="${c.seq?'seq-row':''}">
       <td class="left"><strong>${c.name}</strong>${seqBadge}</td>
       <td>${c.conns.toLocaleString()}</td>
