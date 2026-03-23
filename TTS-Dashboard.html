@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TTS Dashboard — VIP Connectors</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="msal-browser.min.js"></script>
+  <style>
+    :root {
+      --primary:       #0f4c85;
+      --primary-light: #0078d4;
+      --bg:            #f0f2f5;
+      --surface:       #ffffff;
+      --border:        #e2e8f0;
+      --text:          #1e293b;
+      --muted:         #64748b;
+      --success:       #107c10;
+      --warning:       #c05621;
+      --danger:        #b91c1c;
+      --breach-bg:     #fde8e8;
+      --warn-bg:       #fff7ed;
+      --seq-bg:        #fef9c3;
+      --seq-border:    #eab308;
+      --radius:        8px;
+      --shadow:        0 1px 4px rgba(0,0,0,.08), 0 0 1px rgba(0,0,0,.06);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.78rem; color: #374151; }
+
+    /* ── HEADER ── */
+    .dash-header {
+      background: var(--primary);
+      color: #fff;
+      padding: 0 24px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(0,0,0,.2);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .dash-header h1 { font-size: 1rem; font-weight: 600; letter-spacing: .3px; display: flex; align-items: center; gap: 8px; }
+    .dash-header h1 span { opacity: .5; font-weight: 400; }
+    .header-controls { display: flex; gap: 12px; align-items: center; }
+    .ctrl-label { font-size: .75rem; opacity: .8; white-space: nowrap; }
+    .ctrl-select {
+      background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3);
+      color: #fff; padding: 5px 10px; border-radius: 4px; font-size: .82rem;
+      cursor: pointer; outline: none;
+    }
+    .ctrl-select option { background: #1a3a6b; }
+    .filter-btn {
+      background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3);
+      color: #fff; padding: 5px 12px; border-radius: 4px; font-size: .82rem;
+      cursor: pointer; white-space: nowrap; position: relative;
+    }
+    .filter-btn:hover { background: rgba(255,255,255,.25); }
+
+    /* ── FILTER PANEL ── */
+    .filter-wrap { position: relative; }
+    .filter-panel {
+      display: none; position: absolute; right: 0; top: calc(100% + 8px);
+      background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: 0 8px 24px rgba(0,0,0,.12); min-width: 220px; z-index: 200; overflow: hidden;
+    }
+    .filter-panel.open { display: block; }
+    .filter-panel-head {
+      padding: 10px 14px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .filter-clear { font-size: .72rem; color: var(--primary-light); cursor: pointer; font-weight: 600; text-transform: none; letter-spacing: 0; }
+    .filter-body { padding: 8px 14px; max-height: 280px; overflow-y: auto; }
+    .filter-opt {
+      display: flex; align-items: center; gap: 8px; padding: 5px 0;
+      font-size: .84rem; cursor: pointer; color: var(--text);
+    }
+    .filter-opt input[type="checkbox"] { accent-color: var(--primary-light); width: 14px; height: 14px; }
+    .filter-sep { border: none; border-top: 1px solid var(--border); margin: 4px 0; }
+    .filter-foot { padding: 8px 14px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+    .btn { padding: 5px 14px; border-radius: 4px; border: none; cursor: pointer; font-size: .82rem; font-weight: 600; }
+    .btn-primary { background: var(--primary-light); color: #fff; }
+    .btn-primary:hover { background: #005a9e; }
+    .btn-ghost { background: #f1f5f9; color: var(--text); }
+    .btn-ghost:hover { background: #e2e8f0; }
+
+    /* ── TABS ── */
+    .tab-nav {
+      background: var(--surface); border-bottom: 2px solid var(--border);
+      padding: 0 24px; display: flex; gap: 0;
+    }
+    .tab-btn {
+      padding: 11px 20px; border: none; background: none; cursor: pointer;
+      font-size: .88rem; font-weight: 500; color: var(--muted);
+      border-bottom: 3px solid transparent; margin-bottom: -2px;
+      transition: color .15s, border-color .15s;
+    }
+    .tab-btn.active { color: var(--primary-light); border-bottom-color: var(--primary-light); }
+    .tab-btn:hover:not(.active) { color: var(--text); background: #f8fafc; }
+
+    /* ── PAGE ── */
+    .page { display: none; padding: 20px 24px 32px; }
+    .page.active { display: block; }
+
+    /* ── KPI CARDS ── */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .kpi-card {
+      background: var(--surface); border-radius: var(--radius); padding: 16px 18px;
+      box-shadow: var(--shadow); border-top: 4px solid transparent;
+    }
+    .kpi-card.good  { border-top-color: var(--success); }
+    .kpi-card.warn  { border-top-color: #f59e0b; }
+    .kpi-card.bad   { border-top-color: var(--danger); }
+    .kpi-lbl { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; line-height: 1.3; }
+    .kpi-val { font-size: 2.1rem; font-weight: 800; line-height: 1; }
+    .kpi-val.good { color: var(--success); }
+    .kpi-val.warn { color: #d97706; }
+    .kpi-val.bad  { color: var(--danger); }
+    .kpi-bar { height: 5px; background: #e9ecef; border-radius: 3px; margin-top: 10px; overflow: hidden; }
+    .kpi-bar-fill { height: 100%; border-radius: 3px; }
+    .kpi-sub { font-size: .72rem; color: var(--muted); margin-top: 6px; }
+
+    /* ── CHARTS GRID ── */
+    .charts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+    .chart-card {
+      background: var(--surface); border-radius: var(--radius);
+      padding: 14px 16px; box-shadow: var(--shadow);
+    }
+    .chart-title { font-size: .82rem; font-weight: 600; color: var(--text); margin-bottom: 10px; text-align: center; }
+    .chart-subtitle { font-size: .72rem; color: var(--muted); text-align: center; margin-top: -6px; margin-bottom: 10px; }
+    .chart-wrap { position: relative; height: 195px; }
+
+    /* ── SECTION ── */
+    .section { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 20px; overflow: hidden; }
+    .section-head {
+      padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .section-title { font-size: .92rem; font-weight: 700; color: var(--text); }
+    .section-badge { font-size: .72rem; background: var(--primary-light); color: #fff; padding: 2px 8px; border-radius: 10px; }
+
+    /* ── TABLES ── */
+    .tbl-scroll { overflow-x: auto; overflow-y: auto; max-height: 440px; }
+    table { width: 100%; border-collapse: collapse; font-size: .80rem; min-width: 900px; }
+    thead th {
+      background: #f1f5f9; padding: 7px 10px; text-align: center;
+      font-weight: 600; color: var(--muted); font-size: .72rem;
+      text-transform: uppercase; letter-spacing: .4px;
+      border-bottom: 2px solid var(--border);
+      position: sticky; top: 0; z-index: 3; white-space: nowrap;
+    }
+    thead th.left { text-align: left; }
+    thead .grp {
+      background: #dde4f0 !important; color: #334155 !important;
+      font-size: .72rem; text-transform: none; letter-spacing: 0;
+      border-bottom: 1px solid #c7d2e8 !important;
+    }
+    thead .grp-budget { font-size: .68rem; opacity: .75; }
+    tbody td {
+      padding: 8px 10px; border-bottom: 1px solid #f1f5f9;
+      text-align: center; white-space: nowrap; vertical-align: middle;
+    }
+    tbody td.left { text-align: left; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #f8fafc !important; }
+
+    /* Row highlight — sequential */
+    .seq-row td { background: var(--seq-bg) !important; }
+    .seq-row td:first-child { border-left: 3px solid var(--seq-border); }
+    .seq-row:hover td { background: #fef08a !important; }
+
+    /* Cell states */
+    .c-breach { background: var(--breach-bg) !important; color: #991b1b !important; font-weight: 700; }
+    .c-warn   { background: var(--warn-bg)   !important; color: #92400e !important; font-weight: 600; }
+    .c-good   { color: #166534; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 10px; font-size: .72rem; font-weight: 600;
+    }
+    .badge-seq    { background: #fef9c3; color: #854d0e; border: 1px solid #eab308; margin-left: 5px; font-size: .65rem; padding: 1px 5px; }
+    .badge-conn   { background: #dbeafe; color: #1e40af; }
+    .badge-vol-sm { background: #dbeafe; color: #1e40af; }
+    .badge-vol-md { background: #ede9fe; color: #5b21b6; }
+    .badge-vol-lg { background: #fce7f3; color: #9d174d; }
+    .badge-slow-ttc   { background: #fce7f3; color: #9d174d; }
+    .badge-slow-ttic  { background: #ede9fe; color: #5b21b6; }
+    .badge-slow-ttii  { background: #dcfce7; color: #166534; }
+    .badge-slow-c2p   { background: #fef9c3; color: #854d0e; }
+    .badge-slow-sub   { background: #fee2e2; color: #991b1b; }
+    .badge-slow-vec   { background: #dbeafe; color: #1e40af; }
+    .badge-slow-idx   { background: #d1fae5; color: #065f46; }
+
+    /* Legend */
+    .tbl-legend {
+      padding: 8px 18px; background: #fafafa; border-top: 1px solid var(--border);
+      display: flex; gap: 16px; flex-wrap: wrap; font-size: .72rem; color: var(--muted);
+    }
+    .leg-item { display: flex; align-items: center; gap: 5px; }
+    .leg-dot { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+
+    /* Deep dive section header summary */
+    .dd-summary {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 14px 18px;
+      background: #f8fafc; border-bottom: 1px solid var(--border);
+    }
+    .dd-stat { text-align: center; }
+    .dd-stat-val { font-size: 1.2rem; font-weight: 700; color: var(--primary-light); }
+    .dd-stat-lbl { font-size: .7rem; color: var(--muted); margin-top: 2px; }
+
+    /* Empty state */
+    .empty { text-align: center; padding: 40px; color: var(--muted); font-size: .9rem; }
+
+    /* Section 2 note */
+    .placeholder-card {
+      background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+      padding: 60px 24px; text-align: center; color: var(--muted);
+    }
+    .placeholder-card .ph-icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .placeholder-card h3 { font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+    .placeholder-card p { font-size: .85rem; }
+
+    /* ── LOADING OVERLAY ── */
+    .loading-overlay {
+      display: none; position: fixed; top: 52px; left: 0; right: 0; bottom: 0;
+      background: rgba(240,242,245,.82); z-index: 40;
+      align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+    }
+    .loading-overlay.visible { display: flex; }
+    .spinner {
+      width: 38px; height: 38px; border: 4px solid #e2e8f0;
+      border-top-color: var(--primary-light); border-radius: 50%;
+      animation: spin .75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-msg { font-size: .88rem; color: var(--muted); }
+
+    /* ── AUTH PROMPT ── */
+    .auth-prompt {
+      display: none; position: fixed; top: 52px; left: 0; right: 0; bottom: 0;
+      background: var(--bg); z-index: 45;
+      align-items: center; justify-content: center;
+    }
+    .auth-prompt.visible { display: flex; }
+    .auth-card {
+      background: var(--surface); border-radius: var(--radius);
+      box-shadow: 0 4px 24px rgba(0,0,0,.12);
+      padding: 40px 48px; text-align: center; max-width: 420px;
+    }
+    .auth-card h2 { font-size: 1.05rem; font-weight: 700; margin-bottom: 8px; }
+    .auth-card p  { font-size: .84rem; color: var(--muted); margin-bottom: 24px; line-height: 1.6; }
+    .btn-signin {
+      background: var(--primary-light); color: #fff;
+      padding: 9px 28px; border: none; border-radius: 4px;
+      font-size: .88rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-signin:hover { background: #005a9e; }
+
+    /* ── ERROR BANNER ── */
+    .error-banner {
+      display: none; margin: 14px 24px 0;
+      background: #fde8e8; border: 1px solid #fca5a5; border-radius: var(--radius);
+      padding: 10px 16px; font-size: .83rem; color: #991b1b;
+    }
+    .error-banner.visible { display: block; }
+
+    /* ── HEADER AUTH ── */
+    .user-display { font-size: .78rem; opacity: .85; white-space: nowrap; }
+
+    /* ── ACCESS INFO TAB ── */
+    .access-card {
+      background: var(--surface); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 28px 32px; max-width: 760px;
+    }
+    .access-card h3 { font-size: .95rem; font-weight: 700; margin-bottom: 10px; color: var(--text); }
+    .access-card p, .access-card li { font-size: .84rem; color: var(--muted); line-height: 1.7; }
+    .access-card ul { padding-left: 20px; margin-bottom: 16px; }
+    .access-card code { background: #f1f5f9; padding: 1px 5px; border-radius: 3px; }
+    .access-divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+    @media (max-width: 1200px) {
+      .kpi-grid    { grid-template-columns: repeat(2, 1fr); }
+      .charts-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 768px) {
+      .kpi-grid    { grid-template-columns: 1fr 1fr; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .dash-header { flex-direction: column; height: auto; padding: 10px 16px; gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════
+     HEADER
+══════════════════════════════════════════════ -->
+<header class="dash-header">
+  <h1>TTS Dashboard <span>/ VIP Connectors</span></h1>
+  <div class="header-controls">
+    <span class="ctrl-label">Time Window:</span>
+    <select class="ctrl-select" id="timeWindow" onchange="loadData()">
+      <option value="1d">Last 24 Hours</option>
+      <option value="7d" selected>Last 7 Days</option>
+      <option value="30d">Last 30 Days</option>
+      <option value="90d">Last 90 Days</option>
+    </select>
+    <div class="filter-wrap" id="filterWrap">
+      <button class="filter-btn" onclick="toggleFilterPanel(event)" id="filterBtnEl">
+        <span id="filterLabel">All Connectors ▾</span>
+      </button>
+      <div class="filter-panel" id="filterPanel">
+        <div class="filter-panel-head">
+          VIP Connectors
+          <span class="filter-clear" onclick="clearConnectors()">Clear all</span>
+        </div>
+        <div class="filter-body">
+          <label class="filter-opt">
+            <input type="checkbox" id="cbAll" checked onchange="toggleAll(this)"> <strong>All Connectors</strong>
+          </label>
+          <hr class="filter-sep">
+          <div id="cbList"></div>
+        </div>
+        <div class="filter-foot">
+          <button class="btn btn-primary" onclick="applyFilters(); closeFilterPanel()">Apply</button>
+          <button class="btn btn-ghost" onclick="closeFilterPanel()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-wrap" id="tenantFilterWrap">
+      <button class="filter-btn" onclick="toggleTenantPanel(event)">
+        <span id="tenantLabel">All Tenants ▾</span>
+      </button>
+      <div class="filter-panel" id="tenantFilterPanel">
+        <div class="filter-panel-head">
+          Tenant ID
+          <span class="filter-clear" onclick="clearTenants()">Clear all</span>
+        </div>
+        <div class="filter-body">
+          <label class="filter-opt">
+            <input type="checkbox" id="cbAllTenants" checked onchange="toggleAllTenants(this)"> <strong>All Tenants</strong>
+          </label>
+          <hr class="filter-sep">
+          <div id="cbTenantList"></div>
+        </div>
+        <div class="filter-foot">
+          <button class="btn btn-primary" onclick="applyFilters(); closeTenantPanel()">Apply</button>
+          <button class="btn btn-ghost" onclick="closeTenantPanel()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-wrap" id="crawlFilterWrap">
+      <button class="filter-btn" onclick="toggleCrawlPanel(event)">
+        <span id="crawlLabel">All Crawls ▾</span>
+      </button>
+      <div class="filter-panel" id="crawlFilterPanel">
+        <div class="filter-panel-head">
+          Crawl ID
+          <span class="filter-clear" onclick="clearCrawls()">Clear all</span>
+        </div>
+        <div class="filter-body">
+          <label class="filter-opt">
+            <input type="checkbox" id="cbAllCrawls" checked onchange="toggleAllCrawls(this)"> <strong>All Crawls</strong>
+          </label>
+          <hr class="filter-sep">
+          <div id="cbCrawlList"></div>
+        </div>
+        <div class="filter-foot">
+          <button class="btn btn-primary" onclick="applyFilters(); closeCrawlPanel()">Apply</button>
+          <button class="btn btn-ghost" onclick="closeCrawlPanel()">Cancel</button>
+        </div>
+      </div>
+    </div>
+    <span class="user-display" id="userDisplay" style="display:none"></span>
+    <button class="filter-btn" id="signOutBtn" onclick="signOut()" style="display:none">Sign Out</button>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════════
+     TABS
+══════════════════════════════════════════════ -->
+<nav class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('overview', this)">Overview</button>
+  <button class="tab-btn" onclick="switchTab('tti-dive', this)">TTI Content Deep Dive</button>
+  <button class="tab-btn" onclick="switchTab('subpage2', this)">Sub-page 2 (TBD)</button>
+  <button class="tab-btn" onclick="switchTab('access', this)">Access Info</button>
+</nav>
+
+<!-- ══════════════════════════════════════════════
+     TAB: OVERVIEW
+══════════════════════════════════════════════ -->
+<div id="tab-overview" class="page active">
+
+  <!-- KPI Cards -->
+  <div class="kpi-grid" id="kpiGrid"></div>
+
+  <!-- Pie Charts -->
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title">Crawl Volume Distribution</div>
+      <div class="chart-subtitle">All crawls by document volume</div>
+      <div class="chart-wrap"><canvas id="cVolDist"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">TTI Content — Volume Breakdown</div>
+      <div class="chart-subtitle">Crawls meeting TTI Content ≤ 20hr</div>
+      <div class="chart-wrap"><canvas id="cTTIContent"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">TTI Identity — Volume Breakdown</div>
+      <div class="chart-subtitle">Crawls meeting TTI Identity ≤ 20hr</div>
+      <div class="chart-wrap"><canvas id="cTTIIdentity"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Section 1: Connector-level table -->
+  <div class="section">
+    <div class="section-head">
+      <span class="section-title">End-to-End TTS — VIP Connectors</span>
+      <span class="section-badge" id="connBadge">11 Connectors</span>
+    </div>
+    <div class="tbl-scroll" id="connTable"></div>
+    <div class="tbl-legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#fef9c3;border:1px solid #eab308"></div><span>Sequential ID Sync</span></div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fde8e8"></div><span>Exceeds Budget</span></div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fff7ed"></div><span>Near Budget (&gt;80%)</span></div>
+      <div class="leg-item" style="margin-left:auto; color: #475569">All latency values in hours (h). DPS = documents/second.</div>
+    </div>
+  </div>
+
+  <!-- Section 2: Connection-level table -->
+  <div class="section">
+    <div class="section-head">
+      <span class="section-title">End-to-End TTS — Tenants &amp; Connections</span>
+      <span class="section-badge" id="connxBadge">0 Connections</span>
+    </div>
+    <div class="tbl-scroll" id="connxTable"></div>
+  </div>
+
+</div>
+
+<!-- ══════════════════════════════════════════════
+     TAB: TTI CONTENT DEEP DIVE
+══════════════════════════════════════════════ -->
+<div id="tab-tti-dive" class="page">
+  <div class="section">
+    <div class="section-head">
+      <span class="section-title">TTI Content — Layer Latency Breakdown</span>
+      <span class="section-badge" id="ddBadge">0 Rows</span>
+    </div>
+    <div class="dd-summary" id="ddSummary"></div>
+    <div class="tbl-scroll" id="ddTable"></div>
+    <div class="tbl-legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#fde8e8"></div><span>TTI Content exceeds 20hr budget</span></div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fff7ed"></div><span>Near budget (&gt;80%)</span></div>
+      <div class="leg-item" style="margin-left:auto;color:#475569">Slowest Layer = max(C2P, Submission Dispatch, Vectorization, Indexing Dispatch)</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     TAB: SUB-PAGE 2 (TBD)
+══════════════════════════════════════════════ -->
+<div id="tab-subpage2" class="page">
+  <div class="placeholder-card">
+    <div class="ph-icon">🔧</div>
+    <h3>Sub-page 2 — Under Design</h3>
+    <p>Additional deep-dive metrics will be added here in a future iteration.</p>
+  </div>
+</div>
+
+<!-- Auth prompt (shown when not signed in) -->
+<div class="auth-prompt" id="authPrompt">
+  <div class="auth-card">
+    <h2>Sign in to TTS Dashboard</h2>
+    <p>This dashboard queries live Kusto data and requires your Microsoft identity.<br>
+       Sign in with your corp account to continue.</p>
+    <button class="btn-signin" onclick="signIn()">Sign in with Microsoft</button>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-msg" id="loadingMsg">Loading data from Kusto...</div>
+</div>
+
+<!-- Error banner (inside page flow) -->
+<div class="error-banner" id="errorBanner"></div>
+
+<!-- Access Info tab -->
+<div id="tab-access" class="page">
+  <div class="access-card">
+    <h3>Kusto Cluster Access</h3>
+    <p>This dashboard queries the following clusters. Ensure you have read access before signing in.</p>
+    <ul>
+      <li><strong>Primary cluster:</strong> <code>o365exowlm.westus.kusto.windows.net</code> — database <code>O365ExoWLMMon</code></li>
+      <li><strong>Cross-cluster (copilot tenant filter):</strong> <code>substratesearch.kusto.windows.net</code> — database <code>SubstrateSearchExceptionEvent</code>, table <code>MimirMetadata_Global</code></li>
+    </ul>
+    <hr class="access-divider">
+    <h3>Requesting Access</h3>
+    <ul>
+      <li>For <code>O365ExoWLMMon</code>: File an IcM or reach out to the Search Indexing oncall to request <strong>Viewer</strong> role on the cluster.</li>
+      <li>For <code>SubstrateSearchExceptionEvent</code>: Request access via the SubstrateSearch team. Read access to <code>MimirMetadata_Global</code> is sufficient.</li>
+    </ul>
+    <hr class="access-divider">
+    <h3>App Registration (for dashboard developers)</h3>
+    <p>The dashboard uses MSAL.js browser auth. To deploy this page, register an Azure AD app with:</p>
+    <ul>
+      <li>Platform: <strong>Single-page application (SPA)</strong></li>
+      <li>Redirect URI: the URL where this page is hosted</li>
+      <li>API permission: <code>https://o365exowlm.westus.kusto.windows.net/user_impersonation</code></li>
+    </ul>
+    <p>Set the <code>AAD_CLIENT_ID</code> constant in the script section to your app's client ID.</p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════ -->
+<script>
+/* ── CONSTANTS ── */
+const BUDGET = { tts: 24, ttiContent: 20, ttiIdentity: 20, ttc: 4 };
+
+const VIP_CONNECTORS = [
+  'ADO', 'SnowKB', 'Confluence Cloud', 'Confluence On-Prem',
+  'JIRA', 'Intranet', 'SNOW Tickets', 'SNOW Catalogue',
+  'Salesforce', 'GDrive', 'GitHub'
+];
+
+/* ── MOCK DATA: CONNECTOR LEVEL ── */
+const CONNECTOR_DATA = [
+  { name:'ADO',               conns:145, seq:false,
+    ttc: null,
+    ttic:{ p75:8.5,  p90:13.2, p95:17.8, p99:22.4 },
+    ttii:{ p75:3.2,  p90:5.8,  p95:9.1,  p99:14.5 },
+    dps:{ p75:850,  p90:1200, p95:1500, p99:2100 } },
+  { name:'SnowKB',            conns:89,  seq:true,
+    ttc: null,
+    ttic:{ p75:6.2,  p90:9.8,  p95:14.1, p99:19.5 },
+    ttii:{ p75:2.8,  p90:4.9,  p95:7.8,  p99:12.3 },
+    dps:{ p75:1100, p90:1600, p95:2000, p99:2800 } },
+  { name:'Confluence Cloud',  conns:212, seq:false,
+    ttc: null,
+    ttic:{ p75:9.1,  p90:14.5, p95:18.9, p99:24.3 },
+    ttii:{ p75:4.1,  p90:7.2,  p95:11.4, p99:17.8 },
+    dps:{ p75:720,  p90:1050, p95:1380, p99:1900 } },
+  { name:'Confluence On-Prem',conns:67,  seq:true,
+    ttc: null,
+    ttic:{ p75:12.3, p90:17.8, p95:22.1, p99:28.5 },
+    ttii:{ p75:15.2, p90:22.4, p95:28.9, p99:35.6 },
+    dps:{ p75:480,  p90:720,  p95:950,  p99:1300 } },
+  { name:'JIRA',              conns:178, seq:false,
+    ttc: null,
+    ttic:{ p75:7.4,  p90:11.6, p95:16.2, p99:21.0 },
+    ttii:{ p75:3.5,  p90:6.1,  p95:9.8,  p99:15.7 },
+    dps:{ p75:950,  p90:1380, p95:1720, p99:2400 } },
+  { name:'Intranet',          conns:34,  seq:false,
+    ttc: null,
+    ttic:{ p75:14.2, p90:19.5, p95:24.8, p99:31.2 },
+    ttii:{ p75:18.3, p90:25.6, p95:32.1, p99:41.2 },
+    dps:{ p75:380,  p90:560,  p95:740,  p99:1050 } },
+  { name:'SNOW Tickets',      conns:156, seq:false,
+    ttc: null,
+    ttic:{ p75:5.8,  p90:8.9,  p95:13.4, p99:18.7 },
+    ttii:{ p75:2.5,  p90:4.4,  p95:7.1,  p99:11.8 },
+    dps:{ p75:1250, p90:1800, p95:2250, p99:3100 } },
+  { name:'SNOW Catalogue',    conns:43,  seq:false,
+    ttc: null,
+    ttic:{ p75:4.9,  p90:7.6,  p95:11.2, p99:16.4 },
+    ttii:{ p75:2.1,  p90:3.8,  p95:6.2,  p99:10.4 },
+    dps:{ p75:1400, p90:2000, p95:2500, p99:3400 } },
+  { name:'Salesforce',        conns:98,  seq:false,
+    ttc: null,
+    ttic:{ p75:8.8,  p90:13.9, p95:18.2, p99:23.6 },
+    ttii:{ p75:3.8,  p90:6.7,  p95:10.6, p99:16.9 },
+    dps:{ p75:780,  p90:1130, p95:1450, p99:2000 } },
+  { name:'GDrive',            conns:289, seq:false,
+    ttc: null,
+    ttic:{ p75:7.1,  p90:11.2, p95:15.8, p99:20.9 },
+    ttii:{ p75:2.9,  p90:5.2,  p95:8.3,  p99:13.6 },
+    dps:{ p75:1050, p90:1520, p95:1900, p99:2600 } },
+  { name:'GitHub',            conns:203, seq:false,
+    ttc: null,
+    ttic:{ p75:4.2,  p90:6.8,  p95:10.1, p99:15.3 },
+    ttii:{ p75:1.8,  p90:3.3,  p95:5.6,  p99:9.2 },
+    dps:{ p75:1600, p90:2300, p95:2850, p99:3900 } },
+];
+
+/* ── TTI CONTENT QUERY — FIELD MAPPINGS ── */
+// ConnectorType strings from Kusto → dashboard display names
+// Note: GitHub and Intranet are not covered by the TTI Content query (isInitialCrawl filter)
+// Note: Confluence Cloud vs On-Prem share the same ConnectorType string in Kusto —
+//       differentiation will come from connection metadata (TTC query, future work)
+const CONNECTOR_TYPE_MAP = {
+  'MicrosoftAzureDevOpsConnector':       'ADO',
+  'MicrosoftServiceNowKBConnector':      'SnowKB',
+  'MicrosoftConfluenceConnector':        'Confluence Cloud',
+  'MicrosoftJiraConnector':              'JIRA',
+  'MicrosoftServiceNowTicketsConnector': 'SNOW Tickets',
+  'MicrosoftServiceNowCatalogConnector': 'SNOW Catalogue',
+  'MicrosoftSalesforceConnector':        'Salesforce',
+  'MicrosoftGoogleDriveConnector':       'GDrive',
+};
+
+// Which field from query → display label for slowest layer
+const SLOWEST_LAYER_MAP = {
+  'Primary':       'C2P',
+  'Vectorization': 'Vectorization',
+  'Submission':    'Submission Dispatch',
+  'Mimir':         'Indexing Dispatch',
+};
+
+// CrawlCategoryByVolume from query → dashboard vol category label
+const VOL_CAT_MAP = {
+  'Regular [1, 2M)': '[1-2M]',
+  'Medium [2M, 5M)': '[2-4M]',
+  'Large 5M+':       '[4M+]',
+};
+
+/* ── TTI CONTENT QUERY — MOCK DATA (query output shape) ── */
+// Field names match the TTI Content query's final project statement.
+// TTI, PrimaryLatency, and all latency fields are in hours.
+// In production these rows come directly from Kusto query results.
+const TTI_RAW = [
+  // ADO
+  { ConnectionSystemId:'CSS-10421', ConnectionId:'CON-28471', ConnectorType:'MicrosoftAzureDevOpsConnector',       TenantId:'TEN-001', CrawlId:'CRL-94831', TTI:15.2, PrimaryLatency:1.8, VectorizationDispatchLatency:7.3,  SubmissionDispatchLatency:2.7, IndexingDispatchLatency:2.6, DispatchTotal:12.6, Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1500000 },
+  { ConnectionSystemId:'CSS-10422', ConnectionId:'CON-28472', ConnectorType:'MicrosoftAzureDevOpsConnector',       TenantId:'TEN-002', CrawlId:'CRL-94832', TTI:22.1, PrimaryLatency:2.6, VectorizationDispatchLatency:10.6, SubmissionDispatchLatency:3.9, IndexingDispatchLatency:3.8, DispatchTotal:18.3, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:2800000 },
+  { ConnectionSystemId:'CSS-10423', ConnectionId:'CON-28473', ConnectorType:'MicrosoftAzureDevOpsConnector',       TenantId:'TEN-003', CrawlId:'CRL-94833', TTI:9.8,  PrimaryLatency:1.2, VectorizationDispatchLatency:4.7,  SubmissionDispatchLatency:1.7, IndexingDispatchLatency:1.6, DispatchTotal:8.0,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1200000 },
+  // SnowKB
+  { ConnectionSystemId:'CSS-10431', ConnectionId:'CON-29101', ConnectorType:'MicrosoftServiceNowKBConnector',      TenantId:'TEN-011', CrawlId:'CRL-95001', TTI:12.4, PrimaryLatency:1.5, VectorizationDispatchLatency:5.9,  SubmissionDispatchLatency:2.2, IndexingDispatchLatency:2.3, DispatchTotal:10.4, Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1800000 },
+  { ConnectionSystemId:'CSS-10432', ConnectionId:'CON-29102', ConnectorType:'MicrosoftServiceNowKBConnector',      TenantId:'TEN-012', CrawlId:'CRL-95002', TTI:7.1,  PrimaryLatency:0.9, VectorizationDispatchLatency:3.4,  SubmissionDispatchLatency:1.2, IndexingDispatchLatency:1.2, DispatchTotal:5.8,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1100000 },
+  // Confluence Cloud
+  { ConnectionSystemId:'CSS-10441', ConnectionId:'CON-30201', ConnectorType:'MicrosoftConfluenceConnector',        TenantId:'TEN-021', CrawlId:'CRL-96001', TTI:18.3, PrimaryLatency:2.2, VectorizationDispatchLatency:8.8,  SubmissionDispatchLatency:3.2, IndexingDispatchLatency:2.9, DispatchTotal:14.9, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:3200000 },
+  { ConnectionSystemId:'CSS-10442', ConnectionId:'CON-30202', ConnectorType:'MicrosoftConfluenceConnector',        TenantId:'TEN-022', CrawlId:'CRL-96002', TTI:25.7, PrimaryLatency:3.1, VectorizationDispatchLatency:12.3, SubmissionDispatchLatency:4.6, IndexingDispatchLatency:4.5, DispatchTotal:21.4, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:4500000 },
+  { ConnectionSystemId:'CSS-10443', ConnectionId:'CON-30203', ConnectorType:'MicrosoftConfluenceConnector',        TenantId:'TEN-023', CrawlId:'CRL-96003', TTI:11.9, PrimaryLatency:1.4, VectorizationDispatchLatency:5.7,  SubmissionDispatchLatency:2.1, IndexingDispatchLatency:2.1, DispatchTotal:9.9,  Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:2100000 },
+  // JIRA
+  { ConnectionSystemId:'CSS-10461', ConnectionId:'CON-32001', ConnectorType:'MicrosoftJiraConnector',              TenantId:'TEN-041', CrawlId:'CRL-98001', TTI:14.7, PrimaryLatency:1.8, VectorizationDispatchLatency:7.0,  SubmissionDispatchLatency:2.6, IndexingDispatchLatency:2.7, DispatchTotal:12.3, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:2400000 },
+  { ConnectionSystemId:'CSS-10462', ConnectionId:'CON-32002', ConnectorType:'MicrosoftJiraConnector',              TenantId:'TEN-042', CrawlId:'CRL-98002', TTI:8.3,  PrimaryLatency:1.0, VectorizationDispatchLatency:3.3,  SubmissionDispatchLatency:1.3, IndexingDispatchLatency:2.3, DispatchTotal:6.9,  Which:'Mimir',         CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1300000 },
+  { ConnectionSystemId:'CSS-10463', ConnectionId:'CON-32003', ConnectorType:'MicrosoftJiraConnector',              TenantId:'TEN-043', CrawlId:'CRL-98003', TTI:21.2, PrimaryLatency:2.5, VectorizationDispatchLatency:7.2,  SubmissionDispatchLatency:3.2, IndexingDispatchLatency:7.7, DispatchTotal:18.1, Which:'Mimir',         CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:4100000 },
+  // SNOW Tickets
+  { ConnectionSystemId:'CSS-10481', ConnectionId:'CON-34201', ConnectorType:'MicrosoftServiceNowTicketsConnector', TenantId:'TEN-061', CrawlId:'CRL-10001', TTI:10.2, PrimaryLatency:1.2, VectorizationDispatchLatency:4.9,  SubmissionDispatchLatency:1.8, IndexingDispatchLatency:1.9, DispatchTotal:8.6,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1700000 },
+  { ConnectionSystemId:'CSS-10482', ConnectionId:'CON-34202', ConnectorType:'MicrosoftServiceNowTicketsConnector', TenantId:'TEN-062', CrawlId:'CRL-10002', TTI:7.5,  PrimaryLatency:0.9, VectorizationDispatchLatency:3.6,  SubmissionDispatchLatency:1.3, IndexingDispatchLatency:1.3, DispatchTotal:6.2,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1100000 },
+  { ConnectionSystemId:'CSS-10483', ConnectionId:'CON-34203', ConnectorType:'MicrosoftServiceNowTicketsConnector', TenantId:'TEN-063', CrawlId:'CRL-10003', TTI:16.8, PrimaryLatency:2.0, VectorizationDispatchLatency:8.1,  SubmissionDispatchLatency:3.0, IndexingDispatchLatency:2.9, DispatchTotal:14.0, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:2900000 },
+  // SNOW Catalogue
+  { ConnectionSystemId:'CSS-10491', ConnectionId:'CON-35001', ConnectorType:'MicrosoftServiceNowCatalogConnector', TenantId:'TEN-071', CrawlId:'CRL-10101', TTI:8.9,  PrimaryLatency:1.1, VectorizationDispatchLatency:4.3,  SubmissionDispatchLatency:1.6, IndexingDispatchLatency:1.5, DispatchTotal:7.4,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1400000 },
+  { ConnectionSystemId:'CSS-10492', ConnectionId:'CON-35002', ConnectorType:'MicrosoftServiceNowCatalogConnector', TenantId:'TEN-072', CrawlId:'CRL-10102', TTI:5.2,  PrimaryLatency:0.6, VectorizationDispatchLatency:2.5,  SubmissionDispatchLatency:0.9, IndexingDispatchLatency:0.9, DispatchTotal:4.3,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1000000 },
+  // Salesforce
+  { ConnectionSystemId:'CSS-10501', ConnectionId:'CON-36101', ConnectorType:'MicrosoftSalesforceConnector',        TenantId:'TEN-081', CrawlId:'CRL-10201', TTI:16.4, PrimaryLatency:2.0, VectorizationDispatchLatency:7.8,  SubmissionDispatchLatency:2.9, IndexingDispatchLatency:3.0, DispatchTotal:13.7, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:2600000 },
+  { ConnectionSystemId:'CSS-10502', ConnectionId:'CON-36102', ConnectorType:'MicrosoftSalesforceConnector',        TenantId:'TEN-082', CrawlId:'CRL-10202', TTI:22.8, PrimaryLatency:2.8, VectorizationDispatchLatency:10.9, SubmissionDispatchLatency:4.1, IndexingDispatchLatency:4.2, DispatchTotal:19.2, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:3900000 },
+  { ConnectionSystemId:'CSS-10503', ConnectionId:'CON-36103', ConnectorType:'MicrosoftSalesforceConnector',        TenantId:'TEN-083', CrawlId:'CRL-10203', TTI:11.1, PrimaryLatency:1.4, VectorizationDispatchLatency:5.3,  SubmissionDispatchLatency:2.0, IndexingDispatchLatency:1.9, DispatchTotal:9.2,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1900000 },
+  // GDrive
+  { ConnectionSystemId:'CSS-10511', ConnectionId:'CON-37201', ConnectorType:'MicrosoftGoogleDriveConnector',       TenantId:'TEN-091', CrawlId:'CRL-10301', TTI:9.6,  PrimaryLatency:1.2, VectorizationDispatchLatency:4.6,  SubmissionDispatchLatency:1.7, IndexingDispatchLatency:1.7, DispatchTotal:8.0,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1600000 },
+  { ConnectionSystemId:'CSS-10512', ConnectionId:'CON-37202', ConnectorType:'MicrosoftGoogleDriveConnector',       TenantId:'TEN-092', CrawlId:'CRL-10302', TTI:14.1, PrimaryLatency:1.7, VectorizationDispatchLatency:5.2,  SubmissionDispatchLatency:4.9, IndexingDispatchLatency:1.8, DispatchTotal:11.9, Which:'Submission',    CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:2300000 },
+  { ConnectionSystemId:'CSS-10513', ConnectionId:'CON-37203', ConnectorType:'MicrosoftGoogleDriveConnector',       TenantId:'TEN-093', CrawlId:'CRL-10303', TTI:19.8, PrimaryLatency:2.4, VectorizationDispatchLatency:9.5,  SubmissionDispatchLatency:3.5, IndexingDispatchLatency:3.6, DispatchTotal:16.6, Which:'Vectorization', CrawlCategoryByVolume:'Medium [2M, 5M)', totalRequests:3700000 },
+  { ConnectionSystemId:'CSS-10514', ConnectionId:'CON-37204', ConnectorType:'MicrosoftGoogleDriveConnector',       TenantId:'TEN-094', CrawlId:'CRL-10304', TTI:6.3,  PrimaryLatency:0.8, VectorizationDispatchLatency:3.0,  SubmissionDispatchLatency:1.1, IndexingDispatchLatency:1.1, DispatchTotal:5.2,  Which:'Vectorization', CrawlCategoryByVolume:'Regular [1, 2M)',  totalRequests:1200000 },
+];
+
+// Transforms a raw TTI Content query row into the dashboard internal row format.
+// ttc is null until the TTC query is wired.
+function transformTTIContentRow(r) {
+  return {
+    type:         CONNECTOR_TYPE_MAP[r.ConnectorType] || r.ConnectorType,
+    tid:          r.TenantId,
+    crl:          r.CrawlId,
+    ttic:         r.TTI,
+    c2p:          r.PrimaryLatency,
+    sub:          r.SubmissionDispatchLatency,
+    vec:          r.VectorizationDispatchLatency,
+    idx:          r.IndexingDispatchLatency,
+    tot:          r.DispatchTotal,
+    slowestLayer: SLOWEST_LAYER_MAP[r.Which] || r.Which,
+    vc:           VOL_CAT_MAP[r.CrawlCategoryByVolume] || r.CrawlCategoryByVolume,
+    totalRequests: r.totalRequests,
+    sys:  r.ConnectionSystemId ?? null,
+    cid:  r.ConnectionId       ?? null,
+    ttii: r.TTI_identity       ?? null,   // hours — from identity crawl join
+    // pending — will be populated when TTC query is wired:
+    ttc:  null,
+  };
+}
+
+// Populated at runtime by loadData() from Kusto. TTI_RAW is retained for local dev/fallback.
+let TTI_DATA = [];
+
+/* ── STATE ── */
+let selConnectors = new Set(VIP_CONNECTORS);
+let selTenants    = new Set();
+let selCrawls     = new Set();
+let charts = {};
+
+/* ── INIT CHECKBOXES ── */
+function initCheckboxes() {
+  const list = document.getElementById('cbList');
+  VIP_CONNECTORS.forEach(c => {
+    const lbl = document.createElement('label');
+    lbl.className = 'filter-opt';
+    lbl.innerHTML = `<input type="checkbox" class="cb-conn" value="${c}" checked onchange="syncAllCb()"> ${c}`;
+    list.appendChild(lbl);
+  });
+}
+
+function toggleAll(el) {
+  document.querySelectorAll('.cb-conn').forEach(cb => cb.checked = el.checked);
+  syncAllCb();
+}
+
+function clearConnectors() {
+  document.getElementById('cbAll').checked = false;
+  toggleAll({ checked: false });
+}
+
+function syncAllCb() {
+  const all = [...document.querySelectorAll('.cb-conn')];
+  const anyOn = all.some(cb => cb.checked);
+  const allOn = all.every(cb => cb.checked);
+  document.getElementById('cbAll').checked = allOn;
+  document.getElementById('cbAll').indeterminate = anyOn && !allOn;
+}
+
+function getSelected() {
+  return new Set([...document.querySelectorAll('.cb-conn:checked')].map(cb => cb.value));
+}
+
+/* ── TENANT FILTER ── */
+function initTenantFilter() {
+  const tenants = [...new Set(TTI_DATA.map(d => d.tid))].sort();
+  selTenants = new Set(tenants);
+  const list = document.getElementById('cbTenantList');
+  tenants.forEach(t => {
+    const lbl = document.createElement('label');
+    lbl.className = 'filter-opt';
+    lbl.innerHTML = `<input type="checkbox" class="cb-tenant" value="${t}" checked onchange="syncAllTenantCb()"> ${t}`;
+    list.appendChild(lbl);
+  });
+}
+function toggleAllTenants(el) {
+  document.querySelectorAll('.cb-tenant').forEach(cb => cb.checked = el.checked);
+  syncAllTenantCb();
+}
+function clearTenants() {
+  document.getElementById('cbAllTenants').checked = false;
+  toggleAllTenants({ checked: false });
+}
+function syncAllTenantCb() {
+  const all = [...document.querySelectorAll('.cb-tenant')];
+  const anyOn = all.some(cb => cb.checked), allOn = all.every(cb => cb.checked);
+  document.getElementById('cbAllTenants').checked = allOn;
+  document.getElementById('cbAllTenants').indeterminate = anyOn && !allOn;
+}
+function getSelectedTenants() {
+  return new Set([...document.querySelectorAll('.cb-tenant:checked')].map(cb => cb.value));
+}
+
+/* ── CRAWL FILTER ── */
+function initCrawlFilter() {
+  const crawls = [...new Set(TTI_DATA.map(d => d.crl))].sort();
+  selCrawls = new Set(crawls);
+  const list = document.getElementById('cbCrawlList');
+  crawls.forEach(c => {
+    const lbl = document.createElement('label');
+    lbl.className = 'filter-opt';
+    lbl.innerHTML = `<input type="checkbox" class="cb-crawl" value="${c}" checked onchange="syncAllCrawlCb()"> <code>${c}</code>`;
+    list.appendChild(lbl);
+  });
+}
+function toggleAllCrawls(el) {
+  document.querySelectorAll('.cb-crawl').forEach(cb => cb.checked = el.checked);
+  syncAllCrawlCb();
+}
+function clearCrawls() {
+  document.getElementById('cbAllCrawls').checked = false;
+  toggleAllCrawls({ checked: false });
+}
+function syncAllCrawlCb() {
+  const all = [...document.querySelectorAll('.cb-crawl')];
+  const anyOn = all.some(cb => cb.checked), allOn = all.every(cb => cb.checked);
+  document.getElementById('cbAllCrawls').checked = allOn;
+  document.getElementById('cbAllCrawls').indeterminate = anyOn && !allOn;
+}
+function getSelectedCrawls() {
+  return new Set([...document.querySelectorAll('.cb-crawl:checked')].map(cb => cb.value));
+}
+
+/* ── FILTER PANEL TOGGLE ── */
+function toggleFilterPanel(e) {
+  e.stopPropagation();
+  document.getElementById('filterPanel').classList.toggle('open');
+  document.getElementById('tenantFilterPanel').classList.remove('open');
+  document.getElementById('crawlFilterPanel').classList.remove('open');
+}
+function closeFilterPanel() { document.getElementById('filterPanel').classList.remove('open'); }
+
+function toggleTenantPanel(e) {
+  e.stopPropagation();
+  document.getElementById('tenantFilterPanel').classList.toggle('open');
+  document.getElementById('filterPanel').classList.remove('open');
+  document.getElementById('crawlFilterPanel').classList.remove('open');
+}
+function closeTenantPanel() { document.getElementById('tenantFilterPanel').classList.remove('open'); }
+
+function toggleCrawlPanel(e) {
+  e.stopPropagation();
+  document.getElementById('crawlFilterPanel').classList.toggle('open');
+  document.getElementById('filterPanel').classList.remove('open');
+  document.getElementById('tenantFilterPanel').classList.remove('open');
+}
+function closeCrawlPanel() { document.getElementById('crawlFilterPanel').classList.remove('open'); }
+
+document.addEventListener('click', (e) => {
+  if (!document.getElementById('filterWrap').contains(e.target))       closeFilterPanel();
+  if (!document.getElementById('tenantFilterWrap').contains(e.target)) closeTenantPanel();
+  if (!document.getElementById('crawlFilterWrap').contains(e.target))  closeCrawlPanel();
+});
+
+/* ── TABS ── */
+function switchTab(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+/* ── APPLY FILTERS ── */
+function applyFilters() {
+  selConnectors = getSelected();
+  selTenants    = getSelectedTenants();
+  selCrawls     = getSelectedCrawls();
+
+  const n = selConnectors.size;
+  document.getElementById('filterLabel').textContent =
+    n === VIP_CONNECTORS.length ? 'All Connectors ▾' :
+    n === 0 ? 'None Selected ▾' : `${n} Connector${n>1?'s':''} ▾`;
+
+  const allTenantCount = new Set(TTI_DATA.map(d => d.tid)).size;
+  const nt = selTenants.size;
+  document.getElementById('tenantLabel').textContent =
+    nt === allTenantCount ? 'All Tenants ▾' : nt === 0 ? 'None ▾' : `${nt} Tenant${nt>1?'s':''} ▾`;
+
+  const allCrawlCount = new Set(TTI_DATA.map(d => d.crl)).size;
+  const nc = selCrawls.size;
+  document.getElementById('crawlLabel').textContent =
+    nc === allCrawlCount ? 'All Crawls ▾' : nc === 0 ? 'None ▾' : `${nc} Crawl${nc>1?'s':''} ▾`;
+
+  const fConn  = CONNECTOR_DATA.filter(c => selConnectors.has(c.name));
+  const fConnx = TTI_DATA.filter(c => selConnectors.has(c.type) && selTenants.has(c.tid) && selCrawls.has(c.crl));
+  const fDD    = TTI_DATA.filter(c => selConnectors.has(c.type) && selTenants.has(c.tid) && selCrawls.has(c.crl));
+
+  renderKPI(fConn, fConnx);
+  updateCharts(fConnx);
+  renderConnTable(fConn);
+  renderConnxTable(fConnx);
+  renderDDTable(fDD);
+
+  document.getElementById('connBadge').textContent  = `${fConn.length} Connector${fConn.length!==1?'s':''}`;
+  document.getElementById('connxBadge').textContent = `${fConnx.length} Connection${fConnx.length!==1?'s':''}`;
+  document.getElementById('ddBadge').textContent    = `${fDD.length} Row${fDD.length!==1?'s':''}`;
+}
+
+/* ── HELPERS ── */
+const fh = v => v.toFixed(1) + 'h';
+const fd = v => v.toLocaleString();
+const pct = (a, b) => b ? Math.round(a/b*100) : 0;
+
+function cellCls(v, budget) {
+  if (v > budget)        return 'c-breach';
+  if (v > budget * 0.8) return 'c-warn';
+  return '';
+}
+
+function kpiCls(p) { return p >= 80 ? 'good' : p >= 60 ? 'warn' : 'bad'; }
+
+function barColor(cls) {
+  return cls === 'good' ? '#107c10' : cls === 'warn' ? '#d97706' : '#b91c1c';
+}
+
+/* ── KPI CARDS ── */
+function renderKPI(fConn, fConnx) {
+  // % VIP connectors where P95 (TTC + TTI Content) <= 24hr
+  const ok1 = fConn.filter(c => (c.ttc.p95 + c.ttic.p95) <= BUDGET.tts).length;
+  const p1  = pct(ok1, fConn.length);
+  // % crawls TTI Content <= 20hr  (from TTI Content query)
+  const ok2 = fConnx.filter(c => c.ttic <= BUDGET.ttiContent).length;
+  const p2  = pct(ok2, fConnx.length);
+  // TTC and TTI Identity pending their respective queries
+  const hasTTC  = fConnx.some(c => c.ttc  != null);
+  const hasTTII = fConnx.some(c => c.ttii != null);
+  const ok3 = hasTTC  ? fConnx.filter(c => c.ttc  <= BUDGET.ttc).length         : null;
+  const ok4 = hasTTII ? fConnx.filter(c => c.ttii <= BUDGET.ttiIdentity).length : null;
+  const p3  = hasTTC  ? pct(ok3, fConnx.length) : null;
+  const p4  = hasTTII ? pct(ok4, fConnx.length) : null;
+
+  const cards = [
+    { lbl:'VIP Connectors — TTS Target', val:p1,  sub:`${ok1} of ${fConn.length} connectors within 24hr TTS` },
+    { lbl:'Crawls — TTI Content',        val:p2,  sub:`${ok2} of ${fConnx.length} crawls within 20hr TTI Content` },
+    { lbl:'Crawls — TTC',                val:p3,  sub: hasTTC  ? `${ok3} of ${fConnx.length} crawls within 4hr TTC` : 'Awaiting TTC query' },
+    { lbl:'Crawls — TTI Identity',       val:p4,  sub: hasTTII ? `${ok4} of ${fConnx.length} crawls within 20hr ID Sync` : 'Awaiting TTI Identity query' },
+  ];
+
+  document.getElementById('kpiGrid').innerHTML = cards.map(c => {
+    if (c.val == null) {
+      return `<div class="kpi-card" style="border-top-color:#94a3b8">
+        <div class="kpi-lbl">${c.lbl}</div>
+        <div class="kpi-val" style="color:#94a3b8;font-size:1.4rem">—</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill" style="width:0%;background:#94a3b8"></div></div>
+        <div class="kpi-sub">${c.sub}</div>
+      </div>`;
+    }
+    const cl = kpiCls(c.val);
+    return `<div class="kpi-card ${cl}">
+      <div class="kpi-lbl">${c.lbl}</div>
+      <div class="kpi-val ${cl}">${c.val}%</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${c.val}%;background:${barColor(cl)}"></div></div>
+      <div class="kpi-sub">${c.sub}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ── PIE CHARTS ── */
+const VOL_CATS   = ['[1-2M]', '[2-4M]', '[4M+]'];
+const VOL_COLORS = ['#60a5fa', '#a78bfa', '#f472b6'];
+
+function countVol(arr) {
+  const c = {'[1-2M]':0,'[2-4M]':0,'[4M+]':0};
+  arr.forEach(d => c[d.vc]++);
+  return VOL_CATS.map(k => c[k]);
+}
+
+function makePieOpts() {
+  return {
+    type: 'doughnut',
+    data: { labels: VOL_CATS, datasets: [{ data: [0,0,0], backgroundColor: VOL_COLORS, borderWidth: 2 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '58%',
+      plugins: {
+        legend: { position:'bottom', labels:{ font:{size:11}, padding:10, boxWidth:12 } },
+        tooltip: { callbacks: { label: ctx => {
+          const tot = ctx.dataset.data.reduce((a,b)=>a+b,0);
+          return ` ${ctx.label}: ${ctx.raw} (${tot?Math.round(ctx.raw/tot*100):0}%)`;
+        }}}
+      }
+    }
+  };
+}
+
+function initCharts() {
+  charts.volDist  = new Chart(document.getElementById('cVolDist'),     makePieOpts());
+  charts.ttiCont  = new Chart(document.getElementById('cTTIContent'),  makePieOpts());
+  charts.ttiIdent = new Chart(document.getElementById('cTTIIdentity'), makePieOpts());
+}
+
+function updateCharts(fConnx) {
+  const setData = (chart, counts) => {
+    chart.data.datasets[0].data = counts;
+    chart.update();
+  };
+  setData(charts.volDist,  countVol(fConnx));
+  setData(charts.ttiCont,  countVol(fConnx.filter(c => c.ttic <= BUDGET.ttiContent)));
+  setData(charts.ttiIdent, countVol(fConnx.filter(c => c.ttii <= BUDGET.ttiIdentity)));
+}
+
+/* ── CONNECTOR TABLE ── */
+function renderConnTable(data) {
+  const el = document.getElementById('connTable');
+  if (!data.length) { el.innerHTML = '<div class="empty">No connector data matches the current filter.</div>'; return; }
+
+  const P = ['p75','p90','p95','p99'];
+  const th = t => `<th>${t}</th>`;
+  const thL = t => `<th class="left">${t}</th>`;
+
+  let h = `<table>
+  <thead>
+    <tr>
+      <th class="left grp" rowspan="2" style="min-width:160px">Connector</th>
+      <th class="grp" rowspan="2">Connections</th>
+      <th class="grp" colspan="4">TTC <span class="grp-budget">(Budget: 4h)</span></th>
+      <th class="grp" colspan="4">TTI Content <span class="grp-budget">(Budget: 20h)</span></th>
+      <th class="grp" colspan="4">TTI Identity <span class="grp-budget">(Budget: 20h)</span></th>
+      <th class="grp" colspan="4">DPS <span class="grp-budget">(docs/sec)</span></th>
+    </tr>
+    <tr>
+      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
+      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
+      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
+      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
+    </tr>
+  </thead>
+  <tbody>`;
+
+  data.forEach(c => {
+    const seqBadge = c.seq ? '<span class="badge badge-seq">SEQ</span>' : '';
+    const ttcCells  = c.ttc ? P.map(p => `<td class="${cellCls(c.ttc[p], BUDGET.ttc)}">${fh(c.ttc[p])}</td>`).join('') : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
+    const tticCells = P.map(p => `<td class="${cellCls(c.ttic[p], BUDGET.ttiContent)}">${fh(c.ttic[p])}</td>`).join('');
+    const ttiiCells = P.map(p => `<td class="${cellCls(c.ttii[p], BUDGET.ttiIdentity)}">${fh(c.ttii[p])}</td>`).join('');
+    const dpsCells  = P.map(p => `<td>${fd(c.dps[p])}</td>`).join('');
+    h += `<tr class="${c.seq?'seq-row':''}">
+      <td class="left"><strong>${c.name}</strong>${seqBadge}</td>
+      <td>${c.conns.toLocaleString()}</td>
+      ${ttcCells}${tticCells}${ttiiCells}${dpsCells}
+    </tr>`;
+  });
+  h += '</tbody></table>';
+  el.innerHTML = h;
+}
+
+/* ── CONNECTION TABLE ── */
+function volBadge(vc) {
+  const map = {'[1-2M]':'badge-vol-sm','[2-4M]':'badge-vol-md','[4M+]':'badge-vol-lg'};
+  return `<span class="badge ${map[vc]||''}">${vc}</span>`;
+}
+function slowBadge3(s) {
+  const map = {
+    'TTI Content':       'badge-slow-ttic',
+    'TTI Identity':      'badge-slow-ttii',
+    'TTC':               'badge-slow-ttc',
+    'C2P':               'badge-slow-c2p',
+    'Submission Dispatch':'badge-slow-sub',
+    'Vectorization':     'badge-slow-vec',
+    'Indexing Dispatch': 'badge-slow-idx',
+  };
+  return `<span class="badge ${map[s]||''}">${s}</span>`;
+}
+
+function renderConnxTable(data) {
+  const el = document.getElementById('connxTable');
+  if (!data.length) { el.innerHTML = '<div class="empty">No connection data matches the current filter.</div>'; return; }
+
+  const pending = '<span style="color:#94a3b8">—</span>';
+  let h = `<table>
+  <thead><tr>
+    <th class="left">Conn Sys ID</th>
+    <th class="left">Connection ID</th>
+    <th class="left">Crawl ID</th>
+    <th class="left">Tenant ID</th>
+    <th>Connector Type</th>
+    <th>TTI Content</th>
+    <th>TTC</th>
+    <th>TTI Identity</th>
+    <th>Vol Category</th>
+    <th>Slowest Layer</th>
+  </tr></thead>
+  <tbody>`;
+  data.forEach(d => {
+    h += `<tr>
+      <td class="left">${d.sys  != null ? `<code>${d.sys}</code>`  : pending}</td>
+      <td class="left">${d.cid  != null ? `<code>${d.cid}</code>`  : pending}</td>
+      <td class="left"><code>${d.crl}</code></td>
+      <td class="left">${d.tid}</td>
+      <td><span class="badge badge-conn">${d.type}</span></td>
+      <td class="${cellCls(d.ttic, BUDGET.ttiContent)}">${fh(d.ttic)}</td>
+      <td>${d.ttc  != null ? `<span class="${cellCls(d.ttc,  BUDGET.ttc)}">${fh(d.ttc)}</span>`  : pending}</td>
+      <td>${d.ttii != null ? `<span class="${cellCls(d.ttii, BUDGET.ttiIdentity)}">${fh(d.ttii)}</span>` : pending}</td>
+      <td>${volBadge(d.vc)}</td>
+      <td>${slowBadge3(d.slowestLayer)}</td>
+    </tr>`;
+  });
+  h += '</tbody></table>';
+  el.innerHTML = h;
+}
+
+/* ── DEEP DIVE TABLE ── */
+function slowBadge4(s) {
+  const map = {
+    'C2P':'badge-slow-c2p',
+    'Submission Dispatch':'badge-slow-sub',
+    'Vectorization':'badge-slow-vec',
+    'Indexing Dispatch':'badge-slow-idx'
+  };
+  return `<span class="badge ${map[s]||''}">${s}</span>`;
+}
+
+function renderDDTable(data) {
+  const el = document.getElementById('ddTable');
+  const sumEl = document.getElementById('ddSummary');
+
+  if (!data.length) {
+    el.innerHTML = '<div class="empty">No data matches the current filter.</div>';
+    sumEl.innerHTML = '';
+    return;
+  }
+
+  // Layer dominance summary
+  const layerCounts = { 'C2P': 0, 'Submission Dispatch': 0, 'Vectorization': 0, 'Indexing Dispatch': 0 };
+  let totalVec = 0, totalSub = 0;
+  data.forEach(d => {
+    layerCounts[d.slowestLayer]++;
+    totalVec += d.vec;
+    totalSub += d.sub;
+  });
+  const topLayer = Object.entries(layerCounts).sort((a,b)=>b[1]-a[1])[0];
+  const avgVec = (totalVec / data.length).toFixed(1);
+  const avgSub = (totalSub / data.length).toFixed(1);
+
+  sumEl.innerHTML = `
+    <div class="dd-stat"><div class="dd-stat-val">${topLayer[0]}</div><div class="dd-stat-lbl">Most Common Bottleneck</div></div>
+    <div class="dd-stat"><div class="dd-stat-val">${topLayer[1]}</div><div class="dd-stat-lbl">Crawls bottlenecked at ${topLayer[0]}</div></div>
+    <div class="dd-stat"><div class="dd-stat-val">${avgVec}h</div><div class="dd-stat-lbl">Avg Vectorization Latency</div></div>
+    <div class="dd-stat"><div class="dd-stat-val">${avgSub}h</div><div class="dd-stat-lbl">Avg Submission Dispatch Latency</div></div>
+  `;
+
+  let h = `<table>
+  <thead><tr>
+    <th class="left">Conn Sys ID</th>
+    <th class="left">Connection ID</th>
+    <th class="left">Crawl ID</th>
+    <th class="left">Tenant ID</th>
+    <th>Connector Type</th>
+    <th>TTI Content</th>
+    <th>C2P Latency</th>
+    <th>Submission Dispatch</th>
+    <th>Vectorization</th>
+    <th>Indexing Dispatch</th>
+    <th>Dispatch Total</th>
+    <th>Slowest Layer</th>
+  </tr></thead>
+  <tbody>`;
+  const pending = '<span style="color:#94a3b8">—</span>';
+  data.forEach(d => {
+    h += `<tr>
+      <td class="left">${d.sys != null ? `<code>${d.sys}</code>` : pending}</td>
+      <td class="left">${d.cid != null ? `<code>${d.cid}</code>` : pending}</td>
+      <td class="left"><code>${d.crl}</code></td>
+      <td class="left">${d.tid}</td>
+      <td><span class="badge badge-conn">${d.type}</span></td>
+      <td class="${cellCls(d.ttic, BUDGET.ttiContent)}">${fh(d.ttic)}</td>
+      <td>${fh(d.c2p)}</td>
+      <td>${fh(d.sub)}</td>
+      <td>${fh(d.vec)}</td>
+      <td>${fh(d.idx)}</td>
+      <td class="${cellCls(d.tot, BUDGET.ttiContent)}">${fh(d.tot)}</td>
+      <td>${slowBadge4(d.slowestLayer)}</td>
+    </tr>`;
+  });
+  h += '</tbody></table>';
+  el.innerHTML = h;
+}
+
+/* ══════════════════════════════════════════════
+   KUSTO + AUTH
+══════════════════════════════════════════════ */
+
+/* ── CONFIG ── */
+const KUSTO_CLUSTER  = 'https://o365exowlm.westus.kusto.windows.net';
+const KUSTO_DATABASE = 'O365ExoWLMMon';
+// Register a SPA app in AAD with redirect URI = this page's URL and
+// API permission: https://o365exowlm.westus.kusto.windows.net/user_impersonation
+// Then paste the client (application) ID here:
+const AAD_CLIENT_ID  = '10a2a6b6-b70b-416f-a1d1-7129a1df7a08';
+const AAD_AUTHORITY  = 'https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47';
+const KUSTO_SCOPES   = [`${KUSTO_CLUSTER}/.default`];
+// Set to 'http://localhost:5000' when running proxy.py locally; set to '' to use MSAL auth.
+const PROXY_URL       = '';  // Set to 'http://localhost:5000' when running proxy.py locally
+const STATIC_JSON_URL = './data.json';  // Pre-fetched data for GitHub Pages; set to '' for live mode
+
+/* ── MSAL AUTH ── */
+let msalInstance   = null;
+let currentAccount = null;
+
+async function initMsal() {
+  msalInstance = new msal.PublicClientApplication({
+    auth: { clientId: AAD_CLIENT_ID, authority: AAD_AUTHORITY, redirectUri: 'http://127.0.0.1:5500/TTS-Dashboard.html' },
+    cache: { cacheLocation: 'sessionStorage' },
+  });
+  await msalInstance.initialize();
+  const redirect = await msalInstance.handleRedirectPromise();
+  if (redirect) currentAccount = redirect.account;
+  const accounts = msalInstance.getAllAccounts();
+  if (accounts.length > 0) {
+    currentAccount = currentAccount || accounts[0];
+    updateAuthUI(true);
+    await loadData();
+  } else {
+    showAuthPrompt(true);
+  }
+}
+
+async function signIn() {
+  try {
+    await msalInstance.loginRedirect({ scopes: KUSTO_SCOPES });
+  } catch (e) { showError('Sign-in failed: ' + e.message); }
+}
+
+async function signOut() {
+  await msalInstance.logoutRedirect({ account: currentAccount });
+}
+
+async function getToken() {
+  const req = { scopes: KUSTO_SCOPES, account: currentAccount };
+  try {
+    return (await msalInstance.acquireTokenSilent(req)).accessToken;
+  } catch {
+    await msalInstance.acquireTokenRedirect(req);
+  }
+}
+
+function updateAuthUI(signedIn) {
+  const userEl    = document.getElementById('userDisplay');
+  const signOutEl = document.getElementById('signOutBtn');
+  if (signedIn && currentAccount) {
+    userEl.textContent  = currentAccount.name || currentAccount.username;
+    userEl.style.display = '';
+    signOutEl.style.display = '';
+  } else {
+    userEl.style.display    = 'none';
+    signOutEl.style.display = 'none';
+  }
+}
+
+function showAuthPrompt(visible) {
+  document.getElementById('authPrompt').classList.toggle('visible', visible);
+}
+
+/* ── DATE RANGE ── */
+function getDateRange() {
+  const win = document.getElementById('timeWindow').value;
+  const daysMap = { '1d': 1, '7d': 7, '30d': 30, '90d': 90 };
+  const end   = new Date();
+  const start = new Date();
+  start.setDate(end.getDate() - (daysMap[win] || 7));
+  const fmt = d => d.toISOString().replace('T', ' ').slice(0, 19);
+  return { startTime: fmt(start), endTime: fmt(end) };
+}
+
+/* ── QUERY BUILDER ── */
+function buildTTIContentQuery(startTime, endTime) {
+  return `let _viewStart = datetime(${startTime});
+let _viewEnd   = datetime(${endTime});
+let copilotTenants = cluster("substratesearch.kusto.windows.net").database("SubstrateSearchExceptionEvent").MimirMetadata_Global
+| where DeployRing in ("SIP", "DONMT", "WW")
+| where IsMimirQueryEnabled == true
+| distinct TenantId;
+let ringFilter = (ring: string, tenantId: string) {
+    ring in ("SIP", "DONMT", "WW", "<null>") and tenantId in (copilotTenants)
+};
+let isInitialCrawl = (crawlType: string, connectorType: string) {
+    crawlType == "FullContentCrawl" and
+    connectorType in (
+        "MicrosoftJiraConnector", "MicrosoftConfluenceConnector",
+        "MicrosoftServiceNowKBConnector", "MicrosoftServiceNowCatalogConnector",
+        "MicrosoftServiceNowTicketsConnector", "MicrosoftAzureDevOpsConnector",
+        "MicrosoftGoogleDriveConnector", "MicrosoftSalesforceConnector")
+};
+let getPercentile = (merged: dynamic, percentile: int) {
+    totimespan(percentiles_array_tdigest(merged, percentile)[0])
+};
+let percentile = 99;
+let percentileString = strcat(percentile, "%");
+let crawls = PrimaryLatency_Hourly_Global
+| where Day >= _viewStart and Day < _viewEnd
+| where isInitialCrawl(CrawlType, ConnectorType)
+| distinct CrawlId;
+let primaryCompletionTimeP100 = DpsSummaryV3_Hourly
+| where CrawlId in (crawls)
+| summarize durationMins=sum(TotalMinutes), totalRequests=sum(TotalRequests) by CrawlId
+| extend DPS = totalRequests / durationMins / 60;
+let Primary = PrimaryLatency_Hourly_Global
+| where Day >= _viewStart and Day < _viewEnd
+| where ringFilter(Ring, TenantId)
+| where isInitialCrawl(CrawlType, ConnectorType)
+| summarize Merged = tdigest_merge(PrimaryLatencyTD) by ConnectorType, TenantId, CrawlId
+| project Start=_viewStart, ConnectorType, TenantId, CrawlId, PrimaryLatency=getPercentile(Merged, percentile);
+let Vectorization = VectorizationLatencies_Hourly_Global
+| where Day >= _viewStart and Day < _viewEnd
+| where ringFilter(Ring, TenantId)
+| where isInitialCrawl(CrawlType, ConnectorType)
+| summarize MergedDispatch=tdigest_merge(VectorizationDispatchLatency), MergedProcessing=tdigest_merge(VectorizationProcessingLatency) by ConnectorType, TenantId, CrawlId
+| project Start=_viewStart, ConnectorType, TenantId, CrawlId,
+    VectorizationDispatchLatency=getPercentile(MergedDispatch, percentile),
+    VectorizationProcessingLatency=getPercentile(MergedProcessing, percentile);
+let Submission = SubmissionSemanticLatency_Hourly_Global
+| where Day >= _viewStart and Day < _viewEnd
+| where ringFilter(Ring, TenantId)
+| where isInitialCrawl(CrawlType, ConnectorType)
+| summarize MergedDispatch=tdigest_merge(SubmissionDispatchLatency), MergedProcessing=tdigest_merge(SubmissionProcessingLatency) by ConnectorType, TenantId, CrawlId
+| project Start=_viewStart, ConnectorType, TenantId, CrawlId,
+    SubmissionDispatchLatency=getPercentile(MergedDispatch, percentile),
+    SubmissionProcessingLatency=getPercentile(MergedProcessing, percentile);
+let Delivery = DeliveryLatency_Daily_Global
+| where Day >= _viewStart and Day < _viewEnd
+| where Percentile == percentileString
+| summarize sum(Multiplied), sum(RowCount)
+| project Start=_viewStart, DeliveryLatency=(sum_Multiplied / sum_RowCount) * 1ms;
+let MimirDispatch = MimirDispatchLatency_Hourly_Global
+| where Day >= _viewStart and Day < _viewEnd
+| where ringFilter(Ring, TenantId)
+| where isInitialCrawl(CrawlType, ConnectorType)
+| summarize Merged=tdigest_merge(IndexingDispatchLatency), Volume=sum(Volume) by ConnectorType, TenantId, CrawlId
+| project Start=_viewStart, ConnectorType, TenantId, CrawlId, Volume, IndexingDispatchLatency=getPercentile(Merged, percentile);
+let MimirProcessing = MimirProcessingLatency_Daily_Global
+| where Day >= _viewStart and Day < _viewEnd
+| summarize Merged=tdigest_merge(IndexingProcessingLatency)
+| project Start=_viewStart, IndexingProcessingLatency=getPercentile(Merged, percentile);
+union Primary
+| join kind=inner (Vectorization) on Start, ConnectorType, TenantId, CrawlId
+| join kind=inner (Submission)    on Start, ConnectorType, TenantId, CrawlId
+| join kind=leftouter (Delivery)  on Start
+| join kind=inner (MimirDispatch) on Start, ConnectorType, TenantId, CrawlId
+| join kind=inner (MimirProcessing) on Start
+| extend TTI_Semantic = iff(isempty(DeliveryLatency),
+    PrimaryLatency + VectorizationDispatchLatency + VectorizationProcessingLatency + SubmissionDispatchLatency + SubmissionProcessingLatency + IndexingDispatchLatency + IndexingProcessingLatency,
+    PrimaryLatency + VectorizationDispatchLatency + VectorizationProcessingLatency + SubmissionDispatchLatency + SubmissionProcessingLatency + DeliveryLatency + IndexingDispatchLatency + IndexingProcessingLatency)
+| extend DispatchTotal = VectorizationDispatchLatency + SubmissionDispatchLatency + IndexingDispatchLatency
+| extend VecPercentage   = (VectorizationDispatchLatency / DispatchTotal) * 100.0
+| extend SubPercentage   = (SubmissionDispatchLatency    / DispatchTotal) * 100.0
+| extend MimirPercentage = (IndexingDispatchLatency      / DispatchTotal) * 100.0
+| extend MaxPercentage = max_of(VecPercentage, SubPercentage, MimirPercentage)
+| extend Which = case(
+    MaxPercentage == VecPercentage,   "Vectorization",
+    MaxPercentage == SubPercentage,   "Submission",
+    MaxPercentage == MimirPercentage, "Mimir",
+    "Other")
+| join kind=inner primaryCompletionTimeP100 on CrawlId
+| extend CrawlCategoryByVolume = case(
+    totalRequests < 2000000, "Regular [1, 2M)",
+    totalRequests < 5000000, "Medium [2M, 5M)",
+    "Large 5M+")
+| extend TTI = TTI_Semantic + durationMins * 1m
+| extend PrimaryPercentage = (durationMins * 1m / TTI) * 100.0
+| extend Which = case(MaxPercentage < PrimaryPercentage, "Primary", Which)
+| project
+    Which, TTI_Semantic, TTI, PrimaryLatency,
+    VectorizationDispatchLatency, VecPercentage,
+    SubmissionDispatchLatency, SubPercentage,
+    IndexingDispatchLatency, MimirPercentage,
+    DispatchTotal, MaxPercentage, PrimaryPercentage,
+    ConnectorType, TenantId, CrawlId,
+    CrawlCategoryByVolume, totalRequests`;
+}
+
+/* ── KUSTO REST API ── */
+async function runKustoQuery(query) {
+  const token = await getToken();
+  const resp  = await fetch(`${KUSTO_CLUSTER}/v1/rest/query`, {
+    method:  'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type':  'application/json',
+      'Accept':        'application/json',
+    },
+    body: JSON.stringify({ db: KUSTO_DATABASE, csl: query }),
+  });
+  if (!resp.ok) {
+    const txt = await resp.text();
+    throw new Error(`Kusto ${resp.status}: ${txt.slice(0, 300)}`);
+  }
+  return resp.json();
+}
+
+// Parse v1 REST API response → array of plain objects
+function parseKustoResponse(response) {
+  const table = (response.Tables || []).find(t => t.TableName === 'Table_0') || response.Tables?.[0];
+  if (!table) return [];
+  const cols = table.Columns.map(c => c.ColumnName);
+  return table.Rows.map(row => {
+    const obj = {};
+    cols.forEach((col, i) => obj[col] = row[i]);
+    return obj;
+  });
+}
+
+// Convert Kusto timespan string ("15:12:00", "1.03:12:00") → decimal hours
+function timespanToHours(ts) {
+  if (ts == null || ts === '') return 0;
+  let str = String(ts), sign = 1, days = 0;
+  if (str.startsWith('-')) { sign = -1; str = str.slice(1); }
+  const firstDot   = str.indexOf('.');
+  const firstColon = str.indexOf(':');
+  if (firstDot !== -1 && (firstColon === -1 || firstDot < firstColon)) {
+    days = parseInt(str.slice(0, firstDot), 10);
+    str  = str.slice(firstDot + 1);
+  }
+  const parts = str.split(':');
+  const h = parseInt(parts[0] || '0', 10);
+  const m = parseInt(parts[1] || '0', 10);
+  const s = parseFloat(parts[2]  || '0');
+  return sign * (days * 24 + h + m / 60 + s / 3600);
+}
+
+/* ── DATA LOADING ── */
+async function loadData() {
+  if (!STATIC_JSON_URL && !PROXY_URL && !currentAccount) return;
+  showLoading(true);
+  hideError();
+  try {
+    const { startTime, endTime } = getDateRange();
+    let rows;
+    if (STATIC_JSON_URL) {
+      const resp = await fetch(STATIC_JSON_URL + '?_=' + Date.now());
+      if (!resp.ok) throw new Error(`Failed to load data.json (${resp.status})`);
+      const payload = await resp.json();
+      rows = Array.isArray(payload) ? payload : payload.rows;
+      if (!Array.isArray(payload) && payload.generated_at) {
+        document.getElementById('userDisplay').textContent =
+          'Data as of ' + new Date(payload.generated_at).toLocaleString();
+      }
+    } else if (PROXY_URL) {
+      const resp = await fetch(`${PROXY_URL}/api/tti-content?startTime=${encodeURIComponent(startTime)}&endTime=${encodeURIComponent(endTime)}`);
+      if (!resp.ok) { const e = await resp.json(); throw new Error(e.error || `Proxy ${resp.status}`); }
+      rows = await resp.json();
+    } else {
+      const raw = parseKustoResponse(await runKustoQuery(buildTTIContentQuery(startTime, endTime)));
+      rows = raw.map(r => ({
+        ...r,
+        TTI:                          timespanToHours(r.TTI),
+        PrimaryLatency:               timespanToHours(r.PrimaryLatency),
+        VectorizationDispatchLatency: timespanToHours(r.VectorizationDispatchLatency),
+        SubmissionDispatchLatency:    timespanToHours(r.SubmissionDispatchLatency),
+        IndexingDispatchLatency:      timespanToHours(r.IndexingDispatchLatency),
+        DispatchTotal:                timespanToHours(r.DispatchTotal),
+      }));
+    }
+    TTI_DATA = rows.map(transformTTIContentRow);
+    rebuildDynamicFilters();
+    applyFilters();
+  } catch (e) {
+    showError(e.message);
+    console.error('Data load failed:', e);
+  } finally {
+    showLoading(false);
+  }
+}
+
+function rebuildDynamicFilters() {
+  document.getElementById('cbTenantList').innerHTML = '';
+  document.getElementById('cbCrawlList').innerHTML  = '';
+  initTenantFilter();
+  initCrawlFilter();
+}
+
+/* ── UI STATE ── */
+function showLoading(visible) {
+  document.getElementById('loadingOverlay').classList.toggle('visible', visible);
+}
+function showError(msg) {
+  const el = document.getElementById('errorBanner');
+  el.textContent = 'Error: ' + msg;
+  el.classList.add('visible');
+}
+function hideError() {
+  document.getElementById('errorBanner').classList.remove('visible');
+}
+
+/* ── BOOTSTRAP ── */
+document.addEventListener('DOMContentLoaded', () => {
+  initCheckboxes();
+  initCharts();
+  // Tenant + crawl filters are built after data loads (rebuildDynamicFilters)
+  if (STATIC_JSON_URL) {
+    document.getElementById('userDisplay').textContent = 'Loading data...';
+    document.getElementById('userDisplay').style.display = '';
+    loadData();
+  } else if (PROXY_URL) {
+    document.getElementById('userDisplay').textContent = 'Proxy mode (live data)';
+    document.getElementById('userDisplay').style.display = '';
+    loadData();
+  } else if (AAD_CLIENT_ID === 'YOUR_APP_CLIENT_ID') {
+    // Dev mode: no app registration yet — load mock data directly
+    TTI_DATA = TTI_RAW.map(transformTTIContentRow);
+    initTenantFilter();
+    initCrawlFilter();
+    applyFilters();
+    document.getElementById('userDisplay').textContent = 'Dev mode (mock data)';
+    document.getElementById('userDisplay').style.display = '';
+  } else {
+    initMsal().catch(e => showError('Auth init failed: ' + e.message));
+  }
+});
+</script>
+</body>
+</html>
