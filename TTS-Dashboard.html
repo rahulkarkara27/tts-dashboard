@@ -887,19 +887,21 @@ function renderKPI(fConn, fConnx) {
   // % crawls TTI Content <= 20hr  (from TTI Content query)
   const ok2 = fConnx.filter(c => c.ttic <= BUDGET.ttiContent).length;
   const p2  = pct(ok2, fConnx.length);
-  // TTC and TTI Identity pending their respective queries
-  const hasTTC  = fConnx.some(c => c.ttc  != null);
-  const hasTTII = fConnx.some(c => c.ttii != null);
-  const ok3 = hasTTC  ? fConnx.filter(c => c.ttc  <= BUDGET.ttc).length         : null;
-  const ok4 = hasTTII ? fConnx.filter(c => c.ttii <= BUDGET.ttiIdentity).length : null;
-  const p3  = hasTTC  ? pct(ok3, fConnx.length) : null;
-  const p4  = hasTTII ? pct(ok4, fConnx.length) : null;
+  // TTC and TTI Identity — only count rows that have the field (null != 0 in JS comparisons)
+  const ttcRows  = fConnx.filter(c => c.ttc  != null);
+  const ttiiRows = fConnx.filter(c => c.ttii != null);
+  const hasTTC   = ttcRows.length  > 0;
+  const hasTTII  = ttiiRows.length > 0;
+  const ok3 = hasTTC  ? ttcRows.filter(c  => c.ttc  <= BUDGET.ttc).length          : null;
+  const ok4 = hasTTII ? ttiiRows.filter(c => c.ttii <= BUDGET.ttiIdentity).length  : null;
+  const p3  = hasTTC  ? pct(ok3, ttcRows.length)  : null;
+  const p4  = hasTTII ? pct(ok4, ttiiRows.length) : null;
 
   const cards = [
     { lbl:'VIP Connectors — TTS Target', val:p1,  sub: hasTTCConn ? `${ok1} of ${fConn.length} connectors within 24hr TTS` : 'Awaiting TTC query' },
     { lbl:'Crawls — TTI Content',        val:p2,  sub:`${ok2} of ${fConnx.length} crawls within 20hr TTI Content` },
-    { lbl:'Crawls — TTC',                val:p3,  sub: hasTTC  ? `${ok3} of ${fConnx.length} crawls within 4hr TTC` : 'Awaiting TTC query' },
-    { lbl:'Crawls — TTI Identity',       val:p4,  sub: hasTTII ? `${ok4} of ${fConnx.length} crawls within 20hr ID Sync` : 'Awaiting TTI Identity query' },
+    { lbl:'Crawls — TTC',                val:p3,  sub: hasTTC  ? `${ok3} of ${ttcRows.length} crawls within 4hr TTC`              : 'Awaiting TTC query' },
+    { lbl:'Crawls — TTI Identity',       val:p4,  sub: hasTTII ? `${ok4} of ${ttiiRows.length} crawls with ID data within 20hr`   : 'Awaiting TTI Identity query' },
   ];
 
   document.getElementById('kpiGrid').innerHTML = cards.map(c => {
