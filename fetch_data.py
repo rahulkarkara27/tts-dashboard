@@ -174,7 +174,7 @@ union Primary
     DispatchTotal, MaxPercentage, PrimaryPercentage,
     ConnectorType, TenantId, CrawlId,
     ConnectionSystemId, ConnectionId,
-    CrawlCategoryByVolume, totalRequests,
+    CrawlCategoryByVolume, totalRequests, durationMins,
     TTI_identity"""
 
 
@@ -189,7 +189,7 @@ def main():
     start_time = start.strftime("%Y-%m-%d %H:%M:%S")
     end_time   = end.strftime("%Y-%m-%d %H:%M:%S")
 
-    print(f"Querying Kusto: {start_time} → {end_time}")
+    print(f"Querying Kusto: {start_time} to {end_time}")
     client   = get_client()
     response = client.execute(KUSTO_DATABASE, build_query(start_time, end_time))
     table    = response.primary_results[0]

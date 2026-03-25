@@ -106,6 +106,9 @@
 
     /* ── KPI CARDS ── */
     .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .kpi-top-row { display: grid; grid-template-columns: 2fr 3fr; gap: 14px; margin-bottom: 14px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+    .grp-sep { border-left: 2px solid #c7d2e8 !important; }
     .kpi-card {
       background: var(--surface); border-radius: var(--radius); padding: 16px 18px;
       box-shadow: var(--shadow); border-top: 4px solid transparent;
@@ -283,10 +286,14 @@
 
     @media (max-width: 1200px) {
       .kpi-grid    { grid-template-columns: repeat(2, 1fr); }
+      .kpi-top-row { grid-template-columns: 1fr 1fr; }
+      .kpi-row     { grid-template-columns: repeat(3, 1fr); }
       .charts-grid { grid-template-columns: repeat(2, 1fr); }
     }
     @media (max-width: 768px) {
       .kpi-grid    { grid-template-columns: 1fr 1fr; }
+      .kpi-top-row { grid-template-columns: 1fr; }
+      .kpi-row     { grid-template-columns: 1fr; }
       .charts-grid { grid-template-columns: 1fr; }
       .dash-header { flex-direction: column; height: auto; padding: 10px 16px; gap: 8px; }
     }
@@ -340,6 +347,9 @@
           <span class="filter-clear" onclick="clearTenants()">Clear all</span>
         </div>
         <div class="filter-body">
+          <input type="text" id="tenantSearch" placeholder="Search tenant ID..."
+            oninput="filterTenantList(this.value)"
+            style="width:100%;padding:4px 8px;border:1px solid var(--border);border-radius:4px;font-size:.82rem;margin-bottom:6px">
           <label class="filter-opt">
             <input type="checkbox" id="cbAllTenants" checked onchange="toggleAllTenants(this)"> <strong>All Tenants</strong>
           </label>
@@ -355,7 +365,7 @@
 
     <div class="filter-wrap" id="crawlFilterWrap">
       <button class="filter-btn" onclick="toggleCrawlPanel(event)">
-        <span id="crawlLabel">All Crawls ▾</span>
+        <span id="crawlLabel">All Crawl IDs ▾</span>
       </button>
       <div class="filter-panel" id="crawlFilterPanel">
         <div class="filter-panel-head">
@@ -386,7 +396,7 @@
 <nav class="tab-nav">
   <button class="tab-btn active" onclick="switchTab('overview', this)">Overview</button>
   <button class="tab-btn" onclick="switchTab('tti-dive', this)">TTI Content Deep Dive</button>
-  <button class="tab-btn" onclick="switchTab('subpage2', this)">Sub-page 2 (TBD)</button>
+  <button class="tab-btn" onclick="switchTab('subpage2', this)">TTC Deep Dive</button>
   <button class="tab-btn" onclick="switchTab('access', this)">Access Info</button>
 </nav>
 
@@ -395,27 +405,17 @@
 ══════════════════════════════════════════════ -->
 <div id="tab-overview" class="page active">
 
-  <!-- KPI Cards -->
-  <div class="kpi-grid" id="kpiGrid"></div>
-
-  <!-- Pie Charts -->
-  <div class="charts-grid">
-    <div class="chart-card">
-      <div class="chart-title">Crawl Volume Distribution</div>
+  <!-- KPI Row 1: TTS tile + Volume Pie -->
+  <div class="kpi-top-row">
+    <div id="kpiTTS"></div>
+    <div class="chart-card" id="volDistCard">
+      <div class="chart-title">Crawl Item Volume Distribution</div>
       <div class="chart-subtitle">All crawls by document volume</div>
       <div class="chart-wrap"><canvas id="cVolDist"></canvas></div>
     </div>
-    <div class="chart-card">
-      <div class="chart-title">TTI Content — Volume Breakdown</div>
-      <div class="chart-subtitle">Crawls meeting TTI Content ≤ 20hr</div>
-      <div class="chart-wrap"><canvas id="cTTIContent"></canvas></div>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title">TTI Identity — Volume Breakdown</div>
-      <div class="chart-subtitle">Crawls meeting TTI Identity ≤ 20hr</div>
-      <div class="chart-wrap"><canvas id="cTTIIdentity"></canvas></div>
-    </div>
   </div>
+  <!-- KPI Row 2: 3 component tiles -->
+  <div class="kpi-row" id="kpiComponents"></div>
 
   <!-- Section 1: Connector-level table -->
   <div class="section">
@@ -447,6 +447,18 @@
      TAB: TTI CONTENT DEEP DIVE
 ══════════════════════════════════════════════ -->
 <div id="tab-tti-dive" class="page">
+  <div class="charts-grid" style="grid-template-columns:1fr 1fr">
+    <div class="chart-card">
+      <div class="chart-title">TTI Content — Volume Breakdown</div>
+      <div class="chart-subtitle">Crawls meeting TTI Content ≤ 20hr</div>
+      <div class="chart-wrap"><canvas id="cTTIContent"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">TTI Identity — Volume Breakdown</div>
+      <div class="chart-subtitle">Crawls meeting TTI Identity ≤ 20hr</div>
+      <div class="chart-wrap"><canvas id="cTTIIdentity"></canvas></div>
+    </div>
+  </div>
   <div class="section">
     <div class="section-head">
       <span class="section-title">TTI Content — Layer Latency Breakdown</span>
@@ -468,8 +480,8 @@
 <div id="tab-subpage2" class="page">
   <div class="placeholder-card">
     <div class="ph-icon">🔧</div>
-    <h3>Sub-page 2 — Under Design</h3>
-    <p>Additional deep-dive metrics will be added here in a future iteration.</p>
+    <h3>TTC Deep Dive — Under Design</h3>
+    <p>TTC (Time to Crawl) detailed analysis will be added here in a future iteration.</p>
   </div>
 </div>
 
@@ -524,17 +536,19 @@
 ══════════════════════════════════════════════ -->
 <script>
 /* ── CONSTANTS ── */
-const BUDGET = { tts: 24, ttiContent: 20, ttiIdentity: 20, ttc: 4 };
+const BUDGET = { tts: 24, ttiContent: 20, ttiIdentity: 20, ttc: 4, dps: 41 };
+
+const SEQ_CONNECTORS = new Set(['Confluence On-Prem', 'Intranet', 'SnowKB']);
 
 const VIP_CONNECTORS = [
-  'ADO', 'SnowKB', 'Confluence Cloud', 'Confluence On-Prem',
+  'ADO Workitems', 'SnowKB', 'Confluence Cloud', 'Confluence On-Prem',
   'JIRA', 'Intranet', 'SNOW Tickets', 'SNOW Catalogue',
   'Salesforce', 'GDrive', 'GitHub'
 ];
 
 /* ── MOCK DATA: CONNECTOR LEVEL ── */
 const CONNECTOR_DATA = [
-  { name:'ADO',               conns:145, seq:false,
+  { name:'ADO Workitems',     conns:145, seq:false,
     ttc: null,
     ttic:{ p75:8.5,  p90:13.2, p95:17.8, p99:22.4 },
     ttii:{ p75:3.2,  p90:5.8,  p95:9.1,  p99:14.5 },
@@ -597,7 +611,7 @@ const CONNECTOR_DATA = [
 // Note: Confluence Cloud vs On-Prem share the same ConnectorType string in Kusto —
 //       differentiation will come from connection metadata (TTC query, future work)
 const CONNECTOR_TYPE_MAP = {
-  'MicrosoftAzureDevOpsConnector':       'ADO',
+  'MicrosoftAzureDevOpsConnector':       'ADO Workitems',
   'MicrosoftServiceNowKBConnector':      'SnowKB',
   'MicrosoftConfluenceConnector':        'Confluence Cloud',
   'MicrosoftJiraConnector':              'JIRA',
@@ -679,6 +693,7 @@ function transformTTIContentRow(r) {
     sys:  r.ConnectionSystemId ?? null,
     cid:  r.ConnectionId       ?? null,
     ttii: r.TTI_identity       ?? null,   // hours — from identity crawl join
+    dps:  (r.durationMins > 0) ? r.totalRequests / r.durationMins / 60 : null,
     // pending — will be populated when TTC query is wired:
     ttc:  null,
   };
@@ -755,6 +770,12 @@ function syncAllTenantCb() {
 function getSelectedTenants() {
   return new Set([...document.querySelectorAll('.cb-tenant:checked')].map(cb => cb.value));
 }
+function filterTenantList(q) {
+  const val = q.toLowerCase();
+  document.querySelectorAll('#cbTenantList .filter-opt').forEach(lbl => {
+    lbl.style.display = lbl.textContent.toLowerCase().includes(val) ? '' : 'none';
+  });
+}
 
 /* ── CRAWL FILTER ── */
 function initCrawlFilter() {
@@ -797,9 +818,15 @@ function closeFilterPanel() { document.getElementById('filterPanel').classList.r
 
 function toggleTenantPanel(e) {
   e.stopPropagation();
-  document.getElementById('tenantFilterPanel').classList.toggle('open');
+  const panel = document.getElementById('tenantFilterPanel');
+  const wasOpen = panel.classList.contains('open');
+  panel.classList.toggle('open');
   document.getElementById('filterPanel').classList.remove('open');
   document.getElementById('crawlFilterPanel').classList.remove('open');
+  if (!wasOpen) {
+    const search = document.getElementById('tenantSearch');
+    if (search) { search.value = ''; filterTenantList(''); }
+  }
 }
 function closeTenantPanel() { document.getElementById('tenantFilterPanel').classList.remove('open'); }
 
@@ -844,15 +871,16 @@ function applyFilters() {
   const allCrawlCount = new Set(TTI_DATA.map(d => d.crl)).size;
   const nc = selCrawls.size;
   document.getElementById('crawlLabel').textContent =
-    nc === allCrawlCount ? 'All Crawls ▾' : nc === 0 ? 'None ▾' : `${nc} Crawl${nc>1?'s':''} ▾`;
+    nc === allCrawlCount ? 'All Crawl IDs ▾' : nc === 0 ? 'None ▾' : `${nc} Crawl${nc>1?'s':''} ▾`;
 
   const fConn  = CONNECTOR_DATA.filter(c => selConnectors.has(c.name));
   const fConnx = TTI_DATA.filter(c => selConnectors.has(c.type) && selTenants.has(c.tid) && selCrawls.has(c.crl));
   const fDD    = TTI_DATA.filter(c => selConnectors.has(c.type) && selTenants.has(c.tid) && selCrawls.has(c.crl));
 
+  const connDPS = computeConnDPS(fConnx);
   renderKPI(fConn, fConnx);
   updateCharts(fConnx);
-  renderConnTable(fConn);
+  renderConnTable(fConn, connDPS);
   renderConnxTable(fConnx);
   renderDDTable(fDD);
 
@@ -872,6 +900,13 @@ function cellCls(v, budget) {
   return '';
 }
 
+function dpsCls(v) {
+  if (v == null) return '';
+  if (v < BUDGET.dps)        return 'c-breach';
+  if (v < BUDGET.dps * 1.25) return 'c-warn';
+  return '';
+}
+
 function kpiCls(p) { return p >= 80 ? 'good' : p >= 60 ? 'warn' : 'bad'; }
 
 function barColor(cls) {
@@ -880,47 +915,67 @@ function barColor(cls) {
 
 /* ── KPI CARDS ── */
 function renderKPI(fConn, fConnx) {
-  // % VIP connectors where P95 (TTC + TTI Content) <= 24hr — pending until TTC query is wired
   const hasTTCConn = fConn.every(c => c.ttc !== null);
   const ok1 = hasTTCConn ? fConn.filter(c => (c.ttc.p95 + c.ttic.p95) <= BUDGET.tts).length : null;
   const p1  = hasTTCConn ? pct(ok1, fConn.length) : null;
-  // % crawls TTI Content <= 20hr  (from TTI Content query)
   const ok2 = fConnx.filter(c => c.ttic <= BUDGET.ttiContent).length;
   const p2  = pct(ok2, fConnx.length);
-  // TTC and TTI Identity — only count rows that have the field (null != 0 in JS comparisons)
   const ttcRows  = fConnx.filter(c => c.ttc  != null);
   const ttiiRows = fConnx.filter(c => c.ttii != null);
   const hasTTC   = ttcRows.length  > 0;
   const hasTTII  = ttiiRows.length > 0;
-  const ok3 = hasTTC  ? ttcRows.filter(c  => c.ttc  <= BUDGET.ttc).length          : null;
-  const ok4 = hasTTII ? ttiiRows.filter(c => c.ttii <= BUDGET.ttiIdentity).length  : null;
+  const ok3 = hasTTC  ? ttcRows.filter(c  => c.ttc  <= BUDGET.ttc).length         : null;
+  const ok4 = hasTTII ? ttiiRows.filter(c => c.ttii <= BUDGET.ttiIdentity).length : null;
   const p3  = hasTTC  ? pct(ok3, ttcRows.length)  : null;
   const p4  = hasTTII ? pct(ok4, ttiiRows.length) : null;
 
-  const cards = [
-    { lbl:'VIP Connectors — TTS Target', val:p1,  sub: hasTTCConn ? `${ok1} of ${fConn.length} connectors within 24hr TTS` : 'Awaiting TTC query' },
-    { lbl:'Crawls — TTI Content',        val:p2,  sub:`${ok2} of ${fConnx.length} crawls within 20hr TTI Content` },
-    { lbl:'Crawls — TTC',                val:p3,  sub: hasTTC  ? `${ok3} of ${ttcRows.length} crawls within 4hr TTC`              : 'Awaiting TTC query' },
-    { lbl:'Crawls — TTI Identity',       val:p4,  sub: hasTTII ? `${ok4} of ${ttiiRows.length} crawls with ID data within 20hr`   : 'Awaiting TTI Identity query' },
-  ];
-
-  document.getElementById('kpiGrid').innerHTML = cards.map(c => {
-    if (c.val == null) {
+  function kpiCard(val, lbl, sub, budgetNote) {
+    if (val == null) {
       return `<div class="kpi-card" style="border-top-color:#94a3b8">
-        <div class="kpi-lbl">${c.lbl}</div>
+        <div class="kpi-lbl">${lbl}</div>
+        ${budgetNote ? `<div style="font-size:.7rem;color:var(--muted);margin-bottom:4px">${budgetNote}</div>` : ''}
         <div class="kpi-val" style="color:#94a3b8;font-size:1.4rem">—</div>
         <div class="kpi-bar"><div class="kpi-bar-fill" style="width:0%;background:#94a3b8"></div></div>
-        <div class="kpi-sub">${c.sub}</div>
+        <div class="kpi-sub">${sub}</div>
       </div>`;
     }
-    const cl = kpiCls(c.val);
+    const cl = kpiCls(val);
     return `<div class="kpi-card ${cl}">
-      <div class="kpi-lbl">${c.lbl}</div>
-      <div class="kpi-val ${cl}">${c.val}%</div>
-      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${c.val}%;background:${barColor(cl)}"></div></div>
-      <div class="kpi-sub">${c.sub}</div>
+      <div class="kpi-lbl">${lbl}</div>
+      ${budgetNote ? `<div style="font-size:.7rem;color:var(--muted);margin-bottom:4px">${budgetNote}</div>` : ''}
+      <div class="kpi-val ${cl}">${val}%</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:${val}%;background:${barColor(cl)}"></div></div>
+      <div class="kpi-sub">${sub}</div>
     </div>`;
-  }).join('');
+  }
+
+  const ttsSub = hasTTCConn ? `${ok1} of ${fConn.length} connectors on track` : 'Awaiting TTC query';
+  document.getElementById('kpiTTS').innerHTML = kpiCard(p1, 'VIP Connectors — TTS Target', ttsSub, 'Budget: 24h for 2M items');
+
+  const components = [
+    { lbl:'TTC',          val:p3, sub: hasTTC  ? `${ok3} of ${ttcRows.length} crawls within 4hr TTC`        : 'Awaiting TTC query',           budget:'Budget: 4h'  },
+    { lbl:'TTI Content',  val:p2, sub:`${ok2} of ${fConnx.length} crawls within 20hr`,                       budget:'Budget: 20h' },
+    { lbl:'TTI Identity', val:p4, sub: hasTTII ? `${ok4} of ${ttiiRows.length} crawls within 20hr`          : 'Awaiting TTI Identity query',  budget:'Budget: 20h' },
+  ];
+  document.getElementById('kpiComponents').innerHTML = components.map(c => kpiCard(c.val, c.lbl, c.sub, c.budget)).join('');
+}
+
+/* ── COMPUTE CONNECTOR DPS FROM LIVE DATA ── */
+function computeConnDPS(fConnx) {
+  const grouped = {};
+  fConnx.forEach(r => {
+    if (r.dps == null) return;
+    if (!grouped[r.type]) grouped[r.type] = [];
+    grouped[r.type].push(r.dps);
+  });
+  const result = {};
+  Object.entries(grouped).forEach(([type, vals]) => {
+    vals.sort((a, b) => a - b);
+    const n = vals.length;
+    const ptile = p => n ? vals[Math.min(Math.floor(n * p / 100), n - 1)] : null;
+    result[type] = { p75: ptile(75), p90: ptile(90), p95: ptile(95), p99: ptile(99) };
+  });
+  return result;
 }
 
 /* ── PIE CHARTS ── */
@@ -967,15 +1022,44 @@ function updateCharts(fConnx) {
 }
 
 /* ── CONNECTOR TABLE ── */
-function renderConnTable(data) {
+function renderConnTable(data, connDPS) {
   const el = document.getElementById('connTable');
   if (!data.length) { el.innerHTML = '<div class="empty">No connector data matches the current filter.</div>'; return; }
 
-  const P = ['p75','p90','p95','p99'];
-  const th = t => `<th>${t}</th>`;
-  const thL = t => `<th class="left">${t}</th>`;
+  const sortEl  = document.getElementById('connSort');
+  const sortVal = sortEl ? sortEl.value : 'ttii-p99';
+  const sorted  = [...data].sort((a, b) => {
+    if (sortVal === 'ttic-p99') return (b.ttic?.p99 ?? -1) - (a.ttic?.p99 ?? -1);
+    if (sortVal === 'ttc-p99')  return (b.ttc?.p99  ?? -1) - (a.ttc?.p99  ?? -1);
+    return (b.ttii?.p99 ?? -1) - (a.ttii?.p99 ?? -1);
+  });
 
-  let h = `<table>
+  const P = ['p75','p90','p95','p99'];
+
+  // Helper: combine grp-sep (first col in group) with a value class
+  const cls = (base, i) => [i===0?'grp-sep':'', base].filter(Boolean).join(' ');
+
+  // Build 4 cells for a latency group (or pending)
+  const latCells = (obj, budget) => obj
+    ? P.map((p, i) => { const c = cls(cellCls(obj[p], budget), i); return `<td${c?` class="${c}"`:''}>${fh(obj[p])}</td>`; }).join('')
+    : P.map((_, i) => `<td${i===0?' class="grp-sep"':''}><span style="color:#94a3b8">—</span></td>`).join('');
+
+  const dpsGrpCells = (obj) => obj
+    ? P.map((p, i) => {
+        const v = obj[p]; const c = cls(v != null ? dpsCls(v) : '', i);
+        return `<td${c?` class="${c}"`:''}>${v != null ? v.toFixed(1) : '—'}</td>`;
+      }).join('')
+    : P.map((_, i) => `<td${i===0?' class="grp-sep"':''}><span style="color:#94a3b8">—</span></td>`).join('');
+
+  let h = `<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;padding:10px 18px 0">
+    <label style="font-size:.8rem;color:var(--muted)">Sort by:</label>
+    <select id="connSort" onchange="applyFilters()" style="font-size:.8rem;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:#fff;color:var(--text)">
+      <option value="ttii-p99"${sortVal==='ttii-p99'?' selected':''}>TTI Identity P99 ↓ (default)</option>
+      <option value="ttic-p99"${sortVal==='ttic-p99'?' selected':''}>TTI Content P99 ↓</option>
+      <option value="ttc-p99"${sortVal==='ttc-p99'?' selected':''}>TTC P99 ↓</option>
+    </select>
+  </div>
+  <table>
   <thead>
     <tr>
       <th class="left grp" rowspan="2" style="min-width:160px">Connector</th>
@@ -983,27 +1067,27 @@ function renderConnTable(data) {
       <th class="grp" colspan="4">TTC <span class="grp-budget">(Budget: 4h)</span></th>
       <th class="grp" colspan="4">TTI Content <span class="grp-budget">(Budget: 20h)</span></th>
       <th class="grp" colspan="4">TTI Identity <span class="grp-budget">(Budget: 20h)</span></th>
-      <th class="grp" colspan="4">DPS <span class="grp-budget">(docs/sec)</span></th>
+      <th class="grp" colspan="4">Primary Throughput <span class="grp-budget">(Budget: 41 DPS)</span></th>
     </tr>
     <tr>
-      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
-      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
-      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
-      ${P.map(p=>`<th>${p.toUpperCase()}</th>`).join('')}
+      ${P.map((p,i)=>`<th${i===0?' class="grp-sep"':''}>${p.toUpperCase()}</th>`).join('')}
+      ${P.map((p,i)=>`<th${i===0?' class="grp-sep"':''}>${p.toUpperCase()}</th>`).join('')}
+      ${P.map((p,i)=>`<th${i===0?' class="grp-sep"':''}>${p.toUpperCase()}</th>`).join('')}
+      ${P.map((p,i)=>`<th${i===0?' class="grp-sep"':''}>${p.toUpperCase()}</th>`).join('')}
     </tr>
   </thead>
   <tbody>`;
 
-  data.forEach(c => {
+  sorted.forEach(c => {
     const seqBadge = c.seq ? '<span class="badge badge-seq">SEQ</span>' : '';
-    const ttcCells  = c.ttc  ? P.map(p => `<td class="${cellCls(c.ttc[p],  BUDGET.ttc)}">${fh(c.ttc[p])}</td>`).join('')  : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
-    const tticCells = c.ttic ? P.map(p => `<td class="${cellCls(c.ttic[p], BUDGET.ttiContent)}">${fh(c.ttic[p])}</td>`).join('') : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
-    const ttiiCells = c.ttii ? P.map(p => `<td class="${cellCls(c.ttii[p], BUDGET.ttiIdentity)}">${fh(c.ttii[p])}</td>`).join('') : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
-    const dpsCells  = c.dps  ? P.map(p => `<td>${fd(c.dps[p])}</td>`).join('')  : P.map(() => `<td><span style="color:#94a3b8">—</span></td>`).join('');
+    const liveDps  = connDPS ? connDPS[c.name] : null;
     h += `<tr class="${c.seq?'seq-row':''}">
       <td class="left"><strong>${c.name}</strong>${seqBadge}</td>
       <td>${c.conns.toLocaleString()}</td>
-      ${ttcCells}${tticCells}${ttiiCells}${dpsCells}
+      ${latCells(c.ttc,  BUDGET.ttc)}
+      ${latCells(c.ttic, BUDGET.ttiContent)}
+      ${latCells(c.ttii, BUDGET.ttiIdentity)}
+      ${dpsGrpCells(liveDps || c.dps)}
     </tr>`;
   });
   h += '</tbody></table>';
@@ -1032,33 +1116,43 @@ function renderConnxTable(data) {
   const el = document.getElementById('connxTable');
   if (!data.length) { el.innerHTML = '<div class="empty">No connection data matches the current filter.</div>'; return; }
 
+  // Default sort: TTI Content high-to-low (proxy for TTS until TTC is wired)
+  const sorted = [...data].sort((a, b) => (b.ttic ?? -1) - (a.ttic ?? -1));
+
   const pending = '<span style="color:#94a3b8">—</span>';
   let h = `<table>
   <thead><tr>
     <th class="left">Conn Sys ID</th>
-    <th class="left">Connection ID</th>
     <th class="left">Crawl ID</th>
     <th class="left">Tenant ID</th>
     <th>Connector Type</th>
-    <th>TTI Content</th>
     <th>TTC</th>
+    <th>TTI Content</th>
     <th>TTI Identity</th>
-    <th>Vol Category</th>
+    <th>TTS</th>
+    <th>Item Volume Category</th>
     <th>Slowest Layer</th>
+    <th class="left">Connection ID</th>
   </tr></thead>
   <tbody>`;
-  data.forEach(d => {
+  sorted.forEach(d => {
+    const isSeq = SEQ_CONNECTORS.has(d.type);
+    const tts   = (d.ttc != null && d.ttic != null)
+      ? (isSeq ? d.ttc + d.ttic + (d.ttii ?? 0)
+               : d.ttc + Math.max(d.ttic, d.ttii ?? 0))
+      : null;
     h += `<tr>
       <td class="left">${d.sys  != null ? `<code>${d.sys}</code>`  : pending}</td>
-      <td class="left">${d.cid  != null ? `<code>${d.cid}</code>`  : pending}</td>
       <td class="left"><code>${d.crl}</code></td>
       <td class="left">${d.tid}</td>
       <td><span class="badge badge-conn">${d.type}</span></td>
-      <td class="${cellCls(d.ttic, BUDGET.ttiContent)}">${fh(d.ttic)}</td>
       <td>${d.ttc  != null ? `<span class="${cellCls(d.ttc,  BUDGET.ttc)}">${fh(d.ttc)}</span>`  : pending}</td>
+      <td class="${cellCls(d.ttic, BUDGET.ttiContent)}">${fh(d.ttic)}</td>
       <td>${d.ttii != null ? `<span class="${cellCls(d.ttii, BUDGET.ttiIdentity)}">${fh(d.ttii)}</span>` : pending}</td>
+      <td>${tts  != null ? `<span class="${cellCls(tts, BUDGET.tts)}">${fh(tts)}</span>` : pending}</td>
       <td>${volBadge(d.vc)}</td>
       <td>${slowBadge3(d.slowestLayer)}</td>
+      <td class="left">${d.cid  != null ? `<code>${d.cid}</code>`  : pending}</td>
     </tr>`;
   });
   h += '</tbody></table>';
